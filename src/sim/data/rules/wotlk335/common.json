@@ -1,0 +1,141 @@
+{
+  "_doc": "Spells and auras shared by every class: the PvP trinket and the arena Shadow Sight buff. Sources: docs/research/mechanics_v2.md (AzerothCore). Class files reference these as 'common:<key>'.",
+  "name": "Common",
+  "spells": [
+    {
+      "key": "pvp_trinket",
+      "name": "PvP Trinket",
+      "wow_id": 42292,
+      "icon": "inv_jewelry_trinketpvp_02",
+      "_doc": "Wrathful Gladiator's Medallion of the Horde (item 51377), on use 42292: removes the loss-of-control and movement-impairing mechanics of IMMUNE_TO_MOVEMENT_IMPAIRMENT_AND_LOSS_CONTROL_MASK (0x49967ca6: no silence, no disarm). 2 min cooldown; shares 45 s with Will of the Forsaken (72752/72757).",
+      "school": "physical",
+      "defense": "none",
+      "cooldown_ms": 120000,
+      "gcd_ms": 0,
+      "power": "none",
+      "cost": 0,
+      "flags": [
+        "NO_TARGET",
+        "USABLE_LOC",
+        "USABLE_STUNNED",
+        "USABLE_FEARED"
+      ],
+      "cd_category": "pvp_trinket_wotf",
+      "cd_category_ms": 45000,
+      "effects": [
+        {
+          "type": "APPLY_AURA",
+          "target": "SELF",
+          "aura": "pvp_trinket_immunity"
+        }
+      ],
+      "flags2": [
+        "ESCAPE"
+      ],
+      "prevention": "none"
+    },
+    {
+      "key": "battlemaster",
+      "name": "Battlemaster's trinket",
+      "wow_id": 67596,
+      "icon": "spell_holy_mindvision",
+      "_doc": "Battlemaster's Rage / Ruination on use: Tremendous Fortitude, +4608 max health for 15 s, 3 min (category 1190)",
+      "school": "physical",
+      "defense": "none",
+      "cooldown_ms": 180000,
+      "gcd_ms": 0,
+      "power": "none",
+      "cost": 0,
+      "prevention": "none",
+      "flags": [
+        "NO_TARGET"
+      ],
+      "effects": [
+        {
+          "type": "APPLY_AURA",
+          "target": "SELF",
+          "aura": "tremendous_fortitude"
+        }
+      ]
+    }
+  ],
+  "auras": [
+    {
+      "key": "shadow_sight",
+      "name": "Shadow Sight",
+      "wow_id": 34709,
+      "icon": "spell_shadow_evileye",
+      "_doc": "Arena Shadow Sight 34709: detects stealth in front at any range, +5% damage taken, 15 s, not removed by damage (mechanics_v2 §2.3)",
+      "duration_ms": 15000,
+      "school": "arcane",
+      "effects": [
+        {
+          "type": "DETECT_STEALTH",
+          "value": 10000
+        },
+        {
+          "type": "MOD_DMG_TAKEN_ALL_PCT",
+          "value": 5
+        }
+      ]
+    },
+    {
+      "key": "pvp_trinket_immunity",
+      "name": "PvP Trinket",
+      "wow_id": 42292,
+      "icon": "spell_holy_dispelmagic",
+      "duration_ms": 100,
+      "flags": [
+        "PURGE_ON_APPLY"
+      ],
+      "effects": [
+        {
+          "type": "MECHANIC_IMMUNITY",
+          "misc_mechanics": [
+            "CHARM",
+            "DISORIENT",
+            "FEAR",
+            "ROOT",
+            "SLEEP",
+            "SNARE",
+            "STUN",
+            "FREEZE",
+            "KNOCKOUT",
+            "POLYMORPH",
+            "HORROR",
+            "DAZE",
+            "SAPPED"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "tremendous_fortitude",
+      "name": "Tremendous Fortitude",
+      "wow_id": 67596,
+      "icon": "spell_holy_mindvision",
+      "duration_ms": 15000,
+      "effects": [
+        {
+          "type": "MOD_MAX_HEALTH",
+          "value": 4608
+        }
+      ]
+    },
+    {
+      "key": "tuskarrs_vitality",
+      "name": "Minor Speed (Tuskarr's Vitality)",
+      "wow_id": 13889,
+      "flags": [
+        "HIDDEN"
+      ],
+      "_doc": "MOD_INCREASE_SPEED 8: the strongest such aura counts (Sprint replaces it)",
+      "effects": [
+        {
+          "type": "MOD_SPEED_PCT",
+          "value": 8
+        }
+      ]
+    }
+  ]
+}

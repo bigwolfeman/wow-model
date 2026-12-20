@@ -1,0 +1,5 @@
+# Bounded checkpoints on the HDD: ckpt_latest.pt, ckpt_best.pt (by eval) and at most milestone_keep milestones.
+latest_every: 100
+milestone_every: 250      # ckpt_itNNNNN.pt (the league reads these); 0 = none
+milestone_keep: 20        # beyond this, the milestone with the smallest gap to its neighbours is deleted
+best_metric: eval/win_vs_bots

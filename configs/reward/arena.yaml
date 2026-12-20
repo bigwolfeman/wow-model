@@ -1,0 +1,4 @@
+defaults:
+  - duel
+  - _self_
+reward_win_fast: 0.5      # a win is worth 1 to 1.5, a loss -1, a timeout -1.25

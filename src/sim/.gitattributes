@@ -1,0 +1,3 @@
+# Line endings are normalized in the repository; shell scripts keep LF everywhere (they run on Linux boxes).
+* text=auto
+*.sh text eol=lf

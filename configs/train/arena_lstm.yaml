@@ -1,0 +1,9 @@
+# @package _global_
+# Recurrent PPO arena trainer (src/sim/python/train_arena_lstm.py): train/arena with an LSTM policy.
+defaults:
+  - arena
+  - override /model: arena_lstm
+  - _self_
+
+trainer: arena_lstm
+run: arena_lstm_${now:%Y%m%d_%H%M%S}

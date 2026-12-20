@@ -1,0 +1,9 @@
+reward_win: 1.0
+reward_loss: -1.0
+reward_timeout: -1.25
+shaping_hp_coef: 0.5      # HP-difference potential shaping (telescopes to zero over an episode)
+reward_win_hp: 0.0        # the winner's health left moves this much reward from loser to winner
+reward_win_fast: 0.0      # the winner also gets this times the share of the time limit left
+stealth_idle_cost: 0.0    # reward per second taken from a unit idle in stealth out of combat (duel only)
+idle_grace_s: 10.0        # seconds after the countdown before the idle cost counts
+idle_major_cd_ms: 60000   # an enemy buff from a spell with a cooldown this long or longer exempts the idle cost

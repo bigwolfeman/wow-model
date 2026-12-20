@@ -1,0 +1,5 @@
+# Domain randomization of the training sims (never the eval or record sims).
+rand_cd_prob: 0.0              # long cooldowns start used
+rand_stat_pct: 0.0             # +-x % health and damage
+rand_healer_immune_prob: 0.0   # arena: a team's healer is immune for the match
+rand_hp_bonus_pct: 0.0         # arena: max health + U(0, x) % per match

@@ -1,0 +1,11 @@
+# train_selfplay.Policy: shared MLP torso, per-class ability and value heads, autoregressive move/face heads.
+arch: mlp
+hidden: 512
+torso_layers: 3           # Linear layers; LayerNorm after all but the last
+emb: 32                   # (class, ability) embedding fed to the move and face heads
+head_hidden: ${floordiv:${.hidden},2}
+stop_action: true         # keep-casting default plus a policy-only STOP action while a cast bar runs
+stop_prior: -4.0          # initial STOP logit
+stop_cast: true           # picking a cast-time spell stops the unit for that decision
+head_init_gain: 0.01      # orthogonal init gain of the action heads' last layers
+value_init_gain: 1.0

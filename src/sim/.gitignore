@@ -1,0 +1,56 @@
+build/
+runs/
+__pycache__/
+*.pyc
+.pytest_cache/
+# checkpoints: share them as release files, not in git
+*.pt
+
+# Game assets are not distributed with this repository (README: "Game assets are not included").
+# Icons and 3D models of your own stay in these two local folders:
+/icons/
+/assets3d/
+
+# game client files and exports, wherever they end up
+refs/
+*.[dD][bB][cC]
+*.[dD][bB]2
+*.[mM][pP][qQ]
+*.[bB][lL][pP]
+*.[mM]2
+*.[sS][kK][iI][nN]
+*.[sS][kK][eE][lL]
+*.[aA][nN][iI][mM]
+*.[wW][mM][oO]
+*.[aA][dD][tT]
+*.[wW][dD][tT]
+*.glb
+*.gltf
+*.fbx
+# images and videos: only the charts in docs/img are published
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+*.webm
+*.mp4
+!/docs/img/*.png
+# research data decoded from the game client (kept locally)
+/docs/research/*.json
+
+# replays: only these examples are published (the dashboard records more into replays/, locally)
+/replays/*
+!/replays/duel_final_warrior_vs_mage_s887.jsonl
+!/replays/2v2_arena3_it156800_warrior-mage_vs_mage-priest.jsonl
+!/replays/3v3_arena5_it162900_rogue-mage-priest_mirror.jsonl
+
+# local, personal or secret files
+/tools/vast_bad_hosts.json
+.env
+*.env
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+*vast_api_key*

@@ -1,0 +1,29 @@
+# Game rules of a duel sim (core.DEFAULT_CONFIG names). The trainer adds tick_ms, frame_skip and max_ticks
+# (from sim/ and max_s), mode and team_size, the reward/ and rand/ fields (training sims only) and the env count.
+max_s: 180.0            # time limit in seconds; max_ticks = round(max_s * 1000 / tick_ms)
+arena_shape: 0
+arena_radius: 60.0
+spawn_dist_min: 3.0
+spawn_dist_max: 40.0
+spawn_facing: 1
+countdown_ms: 3000
+flag_out_radius: 50.0
+flag_in_radius: 40.0
+flag_timeout_ms: 10000
+orb_spawn_ms: 90000
+orb_respawn_ms: 0
+orb_dist: 15.0
+arena_start_dist: 40.0
+arena_pillars: 0
+pillar_radius: 2.5
+pillar_dist: 10.0
+arena_heal_done_pct: -10.0
+dampening: 0
+damp_start_pct: 0.0
+damp_rate_pct: 1.0
+damp_step_s: 10.0
+damp_max_pct: 100.0
+damp_delay_s: 0.0
+damp_start_healer_pct: 0.0
+arena_first_death: 0
+healer_heal_done_pct: 0.0

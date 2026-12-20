@@ -1,0 +1,20 @@
+{
+  "c_tests_checks": 519, "c_tests_failures": 0,
+  "pytest_passed": 264, "pytest_failed": 0,
+  "fingerprint_duel": "84f759eda8328f0ebd14ff785653e61e7f2e2986ca630d26d59efdb4a6cd6f7e",
+  "fingerprint_arena": "3ffee5d6baba3cf1b87609fa4e21747c325b492b2cc7e550c6e6bd8787825389",
+  "fingerprint_thread_counts": "1,4,8,16", "fingerprint_cross_machine": "9950X3D gcc16.2.1 == 5800X gcc15.2.1",
+  "scripted_env_steps_per_s_t1": 107431, "scripted_env_steps_per_s_t4": 409289,
+  "scripted_env_steps_per_s_t8": 747558, "scripted_env_steps_per_s_t16": 863117,
+  "scripted_agent_decisions_per_s_t16": 1726234,
+  "profile_duel_4096_fp32_decisions_per_s": 276376, "profile_duel_4096_fp32_ms_per_iter": 1897,
+  "profile_duel_4096_bf16_decisions_per_s": 374543, "profile_duel_4096_bf16_ms_per_iter": 1400,
+  "profile_duel_4096_bf16_ppo_update_ms": 700, "profile_duel_4096_bf16_env_step_ms": 348,
+  "profile_duel_8192_rollout_only_t16_decisions_per_s": 808018,
+  "profile_arena2v2_512_bf16_decisions_per_s": 169037, "profile_arena2v2_768_bf16_decisions_per_s": 209376,
+  "profile_arena2v2_512_fp32_decisions_per_s": 135015,
+  "profile_arena2v2_2048_rollout_only_t16_decisions_per_s": 425611,
+  "e2e_duel_8192_bf16_median_s_per_iter": 2.447, "e2e_duel_8192_bf16_median_decisions_per_s": 428442,
+  "e2e_duel_8192_bf16_cumulative_decisions_per_s": 386311, "e2e_duel_8192_gpu_peak_mib": 5281,
+  "e2e_duel_8192_gpu_mean_util_pct": 70.7, "e2e_duel_8192_cpu_mean_user_pct": 39.5
+}

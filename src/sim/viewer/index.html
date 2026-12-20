@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duel Dashboard</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>RL_Duel</h1>
+  <span class="sub">WotLK 3.3.5a duel simulator · scripted bots · replays</span>
+  <span class="spacer"></span>
+  <a href="runs.html">training runs ▸</a>
+  <button id="reload" title="Recompile data/rules after editing JSON">Reload ruleset</button>
+</header>
+
+<div class="dash">
+  <section class="card">
+    <h3>Simulate a duel</h3>
+    <div class="form">
+      <label>Unit A</label><select id="simA"></select>
+      <label>bot</label><select id="simBotA"></select>
+      <label>Unit B</label><select id="simB"></select>
+      <label>bot</label><select id="simBotB"></select>
+      <label>seed</label><input type="number" id="simSeed" value="1" min="0">
+      <span></span><button class="primary" id="simGo">Record &amp; watch</button>
+    </div>
+    <div id="simOut" class="muted" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <h3>Batch statistics</h3>
+    <div class="form">
+      <label>Unit A</label><select id="batA"></select>
+      <label>bot</label><select id="batBotA"></select>
+      <label>Unit B</label><select id="batB"></select>
+      <label>bot</label><select id="batBotB"></select>
+      <label>envs</label><input type="number" id="batEnvs" value="2048" min="1" max="16384">
+      <label>episodes/env</label><input type="number" id="batEps" value="2" min="1" max="16">
+      <span></span><span></span><span></span><button class="primary" id="batGo">Run batch</button>
+    </div>
+    <div id="batOut" style="margin-top:8px"></div>
+    <canvas class="hist" id="batHist"></canvas>
+  </section>
+
+  <section class="card wide">
+    <h3>Replays</h3>
+    <div class="scroll"><table id="replays"><tr><td class="muted">loading…</td></tr></table></div>
+  </section>
+
+  <section class="card wide">
+    <h3>Compiled spells (talents applied)</h3>
+    <div class="scroll"><table id="spells"></table></div>
+  </section>
+
+  <section class="card wide">
+    <h3>Class stat sheets (gear + buffs + talents)</h3>
+    <div class="scroll"><table id="classes"></table></div>
+  </section>
+
+  <section class="card wide" id="runsCard" style="display:none">
+    <h3>Training runs</h3>
+    <div id="runs"></div>
+  </section>
+</div>
+<script src="icons.js"></script>
+<script src="index.js"></script>
+</body>
+</html>

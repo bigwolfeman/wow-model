@@ -1,0 +1,15 @@
+# Rendered replays logged to wandb (src/sim/python/duelgym/review.py ReviewWorker). Submits on record steps.
+# The worker owns the replay files of the steps it is given: it packs them into review/replays/it<it>.tar.xz.
+enabled: true
+every: ${record.every}    # iterations between submissions; a multiple of record.every
+max_videos_kept: 20
+fps: 30
+speed: 2.0                # game seconds per video second
+milestone_every: 10       # every Nth submitted step keeps its videos for good
+workers: 2                # renders at once (one Chromium page + one ffmpeg each)
+nice: 15                  # CPU niceness of the review process
+keep_raw_steps: 1         # newest submitted steps whose raw JSONL stays unpacked
+width: 1280
+height: 720
+crf: 26
+video_every: 5            # log the videos to wandb on every Nth submitted step (flags every step; ~21 MB a step)

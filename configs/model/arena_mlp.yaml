@@ -1,0 +1,5 @@
+# train_arena.ArenaPolicy: duel_mlp plus a target-slot head and the class of the unit in the chosen slot.
+defaults:
+  - duel_mlp
+  - _self_
+slot_class: true

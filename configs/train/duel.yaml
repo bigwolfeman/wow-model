@@ -1,0 +1,65 @@
+# @package _global_
+# PPO self-play duel trainer (src/sim/python/train_selfplay.py). Decisions at 20 Hz (sim=hz20). With sim=upstream
+# it reproduces the upstream argparse trainer bit for bit, except the machine settings (envs, threads, amp) that the
+# 3070 baseline used.
+#   python src/sim/python/train_selfplay.py run=my_duel rollout=async
+defaults:
+  - /sim: hz20
+  - /engine: duel
+  - /reward: duel
+  - /rand: none
+  - /model: duel_mlp
+  - /ppo: default
+  - /league: recent
+  - /rollout: sync
+  - /review: default
+  - /ckpt: default
+  - /wandb: default
+  - /paths: default
+  - _self_
+
+trainer: duel
+run: duel_${now:%Y%m%d_%H%M%S}
+run_dir: ${paths.runs_root}/${run}
+resume: false             # continue run_dir from ckpt_latest.pt
+seed: 1
+device: cuda
+amp: bf16                 # bf16 autocast for forward passes; optimizer state and PPO math stay fp32
+envs: 8192
+threads: 16
+total_steps: 1.0e9        # agent decisions (all units) to collect
+max_iters: 0              # 0 = until total_steps
+
+matchups: all             # "all" or "mage-warrior,warrior-mage"
+
+opponents:
+  pool_frac: 0.25         # envs whose slot 1 is a past snapshot
+  bot_frac: 0.15          # envs whose slot 1 is the scripted class bot
+  pool_every: 50          # iterations between pool snapshots
+  pool_size: 20
+  pool_in_ckpt: 5         # snapshots saved with ckpt_latest.pt
+  change_every_s: 64.0    # game seconds per env between opponent changes (one slot each); 10 iterations upstream
+
+eval:
+  every: 25
+  envs: 512
+  seed: 12345
+
+record:
+  every: 100              # iterations between recorded eval replays (also at iteration 1); 0 = off
+  sampled: false          # also record sampled replays at every record step (review steps always get them)
+  keep_steps: 10          # replay files of older record steps are deleted
+
+log:
+  ep_window: 500          # finished episodes in the rollout/* means
+  play_window: 400        # episodes per class in the play/* statistics
+  cross_window: 1000
+
+ckpt:
+  latest_every: 100
+
+hydra:
+  run:
+    dir: ${run_dir}
+  job:
+    chdir: false

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training Runs</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vendor/uPlot.min.css">
+<style>
+  #layout { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 44px); }
+  #side { border-right: 1px solid var(--line); padding: 10px; overflow-y: auto; }
+  .runcard { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px;
+             cursor: pointer; background: var(--panel); }
+  .runcard:hover { border-color: #3a4150; }
+  .runcard.sel { border-color: var(--accent); background: var(--panel2); }
+  .runcard .name { font-weight: 600; }
+  .runcard .meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .badge.live { background: #123247; color: #9fd3ff; border-color: #1d4f6e; animation: pulse 1.6s infinite; }
+  .badge.done { color: var(--muted); }
+  @keyframes pulse { 50% { opacity: .55; } }
+  #main { padding: 12px 18px 40px; overflow-y: auto; }
+  #runhead h2 { margin: 0; font-size: 16px; }
+  #runhead .meta { color: var(--muted); margin-top: 3px; }
+  #cfg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 2px; font-size: 12px; }
+  #cfg span { color: var(--muted); }
+  #cfg b { color: var(--text); font-weight: 500; font-family: var(--mono); }
+  #ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 12px 0 4px; padding: 7px 10px;
+         background: var(--panel); border: 1px solid var(--line); border-radius: 8px; position: sticky; top: 0;
+         z-index: 5; }
+  #ctl label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  #ctl input[type=range] { width: 120px; accent-color: var(--accent); }
+  h3.group { font-size: 13px; margin: 18px 0 8px; color: var(--text); font-weight: 600; }
+  h3.group span { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+  .chart { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 6px 2px; }
+  .chart .t { font-size: 12px; color: var(--muted); margin: 0 0 2px 4px; display: flex; flex-wrap: wrap;
+             justify-content: space-between; gap: 0 10px; }
+  .chart .t span:first-child { color: var(--text); }
+  .chart .t span:last-child { margin-left: auto; font-size: 11px; }
+  .chart .t b { color: var(--text); font-weight: 500; }
+  .uplot { font-family: var(--sans); }
+  .u-legend { font-size: 11px; color: var(--muted); }
+  #rollouts .iter { margin: 10px 0 4px; color: var(--muted); font-size: 12px; }
+  .arts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+  .art { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel);
+         display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .art .who { font-weight: 600; }
+  .art .who .pol { color: var(--accent); }
+  .art .res { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .art .res .w { color: var(--good); } .art .res .l { color: var(--bad); }
+  .watch { background: #1f3d29; color: #a8f0bd; border: 0; border-radius: 6px; padding: 5px 12px; }
+  .watch:hover { background: #285036; }
+  .art .btns { display: flex; gap: 6px; }
+  .watch.w3d { background: #2a2f4a; color: #c4ccff; }
+  .watch.w3d:hover { background: #363d60; }
+  .rec { margin-left: 8px; }
+  #legendbox dl { margin: 6px 0 0; } #legendbox dt { font-family: var(--mono); color: var(--accent); margin-top: 6px; }
+  #legendbox dd { margin: 0 0 0 14px; color: var(--muted); }
+  details > summary { cursor: pointer; color: var(--muted); margin: 14px 0 6px; }
+  #ckpts { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+  .usegrid { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 6px; }
+  .usecls table { border-collapse: collapse; font-size: 12px; font-family: var(--mono); }
+  .usecls td { padding: 1px 8px 1px 0; }
+  .usecls td.num { text-align: right; color: var(--muted); }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .pairtab { width: auto; margin-top: 6px; font-size: 12px; }
+  .pairtab td, .pairtab th { padding: 2px 10px 2px 0; border-bottom: 0; }
+  .pairtab tr.first td { border-top: 1px solid var(--line); }
+  @media (max-width: 900px) { #layout { grid-template-columns: 1fr; } #side { border-right: 0; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><a href="index.html">RL_Duel</a> · training runs</h1>
+  <span class="sub" id="status"></span>
+  <span class="spacer"></span>
+  <a href="index.html">simulator dashboard ▸</a>
+</header>
+<div id="layout">
+  <div id="side"><span class="muted">loading…</span></div>
+  <div id="main">
+    <div id="runhead"></div>
+    <div id="ctl">
+      <label>x-axis <select id="xaxis"><option value="steps">agent-steps</option><option value="iter">iteration</option></select></label>
+      <label>smoothing <input type="range" id="smooth" min="0" max="0.98" step="0.02" value="0.6"><span id="smv">0.60</span></label>
+      <label><input type="checkbox" id="auto" checked> auto-refresh</label>
+      <a href="#rollhead">eval rollouts ▾</a>
+    </div>
+    <div id="groups"></div>
+    <h3 class="group" id="rollhead">Eval rollouts <span>recorded duels of the policy (greedy unless marked) — click to watch
+      · <span id="rollcount"></span></span>
+      <button class="rec" id="recG" title="record the eval set from ckpt_latest.pt, greedy actions">● record now (greedy)</button>
+      <button class="rec" id="recS" title="same, sampling actions like during training">● record now (stochastic)</button>
+      <span class="muted" id="recstat"></span></h3>
+    <div id="rollouts"><div class="empty">no rollouts yet</div></div>
+    <details><summary>ability usage (self-play, casts per minute)</summary><div id="usage"></div></details>
+    <details><summary>team play per comp pair (arena: damage and healing shares, engagement, stealth)</summary><div id="pairs"></div></details>
+    <details><summary>checkpoints</summary><div id="ckpts"></div></details>
+    <details id="legendbox"><summary>what the charts mean</summary>
+      <dl>
+        <dt>algorithm</dt><dd>PPO (clipped surrogate objective, GAE advantages), not DQN. One network plays both slots of most envs (self-play); some envs put a past snapshot (opponent pool) or a scripted bot in slot 1. Only the learner's own slots train.</dd>
+        <dt>eval/*</dt><dd>greedy policy in slot 0 vs a scripted bot in slot 1, one duel per env, every <i>eval_every</i> iterations. The scripted mage beats the scripted warrior ~38% of the time, for scale.</dd>
+        <dt>rollout/mage_win_vs_warrior</dt><dd>self-play mage-vs-warrior duels won by the mage side (last 500).</dd>
+        <dt>train/loss</dt><dd>total PPO loss = policy loss + vf·value loss − ent·entropy.</dd>
+        <dt>train/pg_loss</dt><dd>clipped policy-gradient (surrogate) loss on normalised advantages; hovers near 0.</dd>
+        <dt>train/value_loss</dt><dd>0.5·MSE between the value head and the GAE returns.</dd>
+        <dt>train/entropy</dt><dd>summed entropy of the ability, move and face heads (nats); falls as the policy becomes decisive.</dd>
+        <dt>train/approx_kl, clip_frac</dt><dd>how far one update moves the policy; healthy PPO keeps KL around 1e-3–1e-2.</dd>
+        <dt>train/explained_var</dt><dd>1 − Var(returns − values)/Var(returns): how well the value head predicts returns (1 = perfect).</dd>
+        <dt>time/fps</dt><dd>agent-decisions collected per second (both slots of every env, 10 decisions per game second).</dd>
+        <dt>eval/&lt;comp&gt;_vs_&lt;comp&gt;, eval/team/&lt;comp&gt;</dt><dd>arena runs (2v2, 3v3): the greedy policy's team against a scripted bot team, per ordered comp pair and per policy team.</dd>
+        <dt>rollout/pair/A_vs_B</dt><dd>arena self-play: the share of A-vs-B matches that comp A won (0.5 = even; a mirror stays at 0.5).</dd>
+        <dt>rollout/damp_end</dt><dd>the growing dampening (healing taken and new absorb shields shrink by this %) at the end of the matches; higher = longer games.</dd>
+        <dt>play/&lt;class&gt;/heal_per_min</dt><dd>healing done per minute of fight: the health it actually restored (no overhealing; the sheep's own regeneration has no healer).</dd>
+        <dt>play/&lt;class&gt;/dmg_share, heal_share</dt><dd>arena: the unit's share of its team's damage / healing in a match, the mean over matches (%).</dd>
+        <dt>play/&lt;class&gt;/engaged_pct, stealth_pct</dt><dd>arena: the share of its time alive in combat or within 30 yd of a living enemy; in stealth while a teammate is in combat (%).</dd>
+        <dt>play/&lt;class&gt;/ahead_engaged_pct, ahead_stealth_pct</dt><dd>the same two while its team has more units alive: a partner who leaves the fighting to the other once ahead shows here.</dd>
+        <dt>play/&lt;comp&gt;/&lt;class&gt;/&lt;metric&gt;</dt><dd>the same per team comp (one dash pattern per comp, the class's colour); per comp pair in the table below the charts.</dd>
+      </dl>
+    </details>
+  </div>
+</div>
+<script src="vendor/uPlot.iife.min.js"></script>
+<script src="palette.js"></script>
+<script src="runs.js"></script>
+</body>
+</html>

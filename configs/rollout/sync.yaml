@@ -1,0 +1,3 @@
+# Rollout and PPO update take turns (upstream). On-policy, bit-for-bit the upstream loop.
+mode: sync
+policy_lag: 0

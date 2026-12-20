@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duel Replay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1><a href="index.html">RL_Duel</a> · replay</h1>
+  <span class="sub" id="title">loading…</span>
+  <span class="spacer"></span>
+  <span id="result"></span>
+  <a id="link3d" href="#" style="display:none" title="watch this duel in 3D from the current moment">3D view ▸</a>
+  <label class="muted" title="Drop a .jsonl replay anywhere on the page">
+    <input type="file" id="file" accept=".jsonl,.json" style="display:none">
+    <button onclick="document.getElementById('file').click()">Open file…</button>
+  </label>
+</header>
+
+<div class="viewer">
+  <aside class="unit-panel" id="panel0"></aside>
+  <div class="stage">
+    <canvas id="arena"></canvas>
+    <div class="overlay" id="overlay"></div>
+    <div class="tools">
+      <label><input type="checkbox" id="optFollow" checked> follow</label>
+      <label><input type="checkbox" id="optRanges" checked> ranges</label>
+      <label><input type="checkbox" id="optTrails" checked> trails</label>
+    </div>
+  </div>
+  <aside class="unit-panel" id="panel1"></aside>
+</div>
+
+<div class="bottom">
+  <div class="timeline">
+    <div class="controls">
+      <button id="btnStart" title="Home">⏮</button>
+      <button id="btnBack" title="Left arrow: -1 tick (Shift: -1 s)">◀</button>
+      <button id="btnPlay" class="primary" title="Space">▶ Play</button>
+      <button id="btnFwd" title="Right arrow: +1 tick (Shift: +1 s)">▶</button>
+      <select id="speed" title="Playback speed">
+        <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option><option value="2">2×</option>
+        <option value="4">4×</option><option value="8">8×</option>
+      </select>
+      <input type="range" id="scrub" min="0" max="0" value="0">
+      <span class="time" id="time">0.00 s</span>
+    </div>
+    <canvas id="hpchart"></canvas>
+  </div>
+  <div class="log" id="log"></div>
+</div>
+<div class="drop" id="drop">Drop a duel replay (.jsonl)</div>
+<script src="palette.js"></script>
+<script src="icons.js"></script>
+<script src="keyauras.js"></script>
+<script src="duel.js"></script>
+</body>
+</html>

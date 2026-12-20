@@ -1,0 +1,6 @@
+# Decision timing of upstream RL_WoW_Arena: 50 ms ticks, a decision every 2 ticks (10 Hz). With this option the
+# trainers reproduce the upstream argparse trainers bit for bit (the upstream-equivalence check).
+# Every time-dependent value (time limit, discounts, opponent cadence, seconds in logs) derives from these fields.
+tick_ms: 50
+frame_skip: 2
+ruleset: wotlk335       # data/rules/<ruleset>: passed to duelgym.ruleset.compile_ruleset

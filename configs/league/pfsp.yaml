@@ -1,0 +1,5 @@
+# Pool opponents also come from the run's milestones, picked by PFSP (duelgym/league.py).
+defaults:
+  - recent
+  - _self_
+enabled: true

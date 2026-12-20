@@ -1,0 +1,12 @@
+{
+  "name": "wotlk335",
+  "description": "WotLK 3.3.5a combat rules (AzerothCore reference), level 80, S8 PvP loadouts",
+  "globals": "globals.json",
+  "common": "common.json",
+  "classes": [
+    "mage_frost.json",
+    "warrior_arms.json",
+    "rogue_sub.json",
+    "priest_disc.json"
+  ]
+}

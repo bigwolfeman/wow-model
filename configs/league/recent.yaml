@@ -1,0 +1,9 @@
+# Pool opponents are random recent snapshots only.
+enabled: false
+from_iter: 0              # the first milestone iteration the league uses
+slots: 4                  # league opponents in play at once (1 when the league is off)
+power: 2.0                # PFSP weight (1 - p)^power + floor
+floor: 0.05
+ema: 0.2                  # win-rate EMA per batch of ema_batch_games games
+ema_batch_games: 64
+ema_max_batches: 8

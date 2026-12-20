@@ -1,0 +1,2 @@
+runs_root: ${oc.env:WOW_RUNS_ROOT,/mnt/bigdata/wow-model/runs}
+wandb_dir: ${oc.env:WOW_WANDB_DIR,/mnt/bigdata/wow-model/wandb}

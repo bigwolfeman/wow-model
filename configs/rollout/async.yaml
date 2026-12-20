@@ -1,0 +1,5 @@
+# The PPO update of iteration k runs on a side CUDA stream in a worker thread while the main thread collects
+# rollout k+1 with the weights from before update k. Policy lag: one iteration (PPO's importance ratio against
+# the stored behaviour log-probs covers it). .agents/notes/implemented/architecture/2026-12-20-async-rollout-update.md
+mode: async
+policy_lag: 1

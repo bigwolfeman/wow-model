@@ -1,0 +1,9 @@
+# train_arena_lstm.ArenaLSTMPolicy: arena_mlp's torso and heads with one LSTM layer between them.
+defaults:
+  - arena_mlp
+  - _self_
+arch: lstm
+hidden: 1024
+lstm_hidden: ${.hidden}
+lstm_skip: true           # heads read [LSTM output, torso output]
+forget_bias: 1.0

@@ -1,0 +1,196 @@
+:root {
+  --bg: #0f1115;
+  --panel: #171a21;
+  --panel2: #1e222b;
+  --line: #2a2f3a;
+  --text: #e6e8ee;
+  --muted: #8b93a7;
+  --accent: #f0b232;
+  /* safe for red-green colour blindness; the same hues as viewer/palette.js (its home) */
+  --good: #56B4E9;
+  --bad: #E69F00;
+  --mana: #0072B2;
+  --rage: #D55E00;
+  --cast: #f0b232;
+  --buff: #56B4E9;
+  --debuff: #E69F00;
+  --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.top {
+  display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+  border-bottom: 1px solid var(--line); background: var(--panel);
+}
+header.top h1 { font-size: 15px; margin: 0; letter-spacing: 0.02em; white-space: nowrap; }
+header.top .sub { color: var(--muted); }
+header.top #title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* long 3v3 titles */
+header.top #result, header.top #link3d { white-space: nowrap; }
+header.top .spacer { flex: 1; }
+button, select, input[type=number], input[type=text] {
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 9px; font: inherit;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: #1b1300; border-color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 10px; background: var(--panel2);
+         border: 1px solid var(--line); font-size: 11px; }
+.badge.win { border-color: var(--good); color: var(--good); }
+.badge.loss { border-color: var(--bad); color: var(--bad); }
+
+/* ---- replay viewer ---- */
+.viewer { display: grid; grid-template-columns: 280px minmax(360px, 1fr) 280px; gap: 10px; padding: 10px;
+          height: calc(100vh - 52px - 220px); min-height: 420px; }
+.unit-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+              overflow: auto; }
+.unit-panel h2 { font-size: 14px; margin: 0 0 2px; }
+.bar { position: relative; height: 18px; background: #0b0d11; border-radius: 4px; overflow: hidden;
+       margin: 6px 0; border: 1px solid var(--line); }
+.bar > .fill { position: absolute; inset: 0 auto 0 0; }
+.bar > .label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                font-size: 11px; font-family: var(--mono); text-shadow: 0 1px 2px #000; }
+.bar.hp > .fill { background: linear-gradient(#14b386, #00805d); }
+.bar.mana > .fill { background: linear-gradient(#1a86c8, #005a8f); }
+.bar.rage > .fill { background: linear-gradient(#e26b12, #ad4b00); }
+.bar.cast > .fill { background: linear-gradient(#f5c451, #c48f1d); }
+.bar.cast.idle { opacity: 0.35; }
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 8px 0; }
+.slot { position: relative; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px;
+        padding: 4px 6px; font-size: 11px; overflow: hidden; min-height: 34px; }
+.slot .cd { position: absolute; inset: 0 auto 0 0; background: rgba(0,0,0,0.55); }
+.slot .nm, .slot .tm { position: relative; }
+.slot .tm { font-family: var(--mono); color: var(--accent); display: block; }
+.slot.queued { border-color: var(--accent); }
+.auras { display: flex; flex-direction: column; gap: 3px; }
+.aura { display: flex; justify-content: space-between; gap: 6px; padding: 2px 6px; border-radius: 4px;
+        font-size: 11px; border-left: 3px solid var(--buff); background: var(--panel2); }
+.aura.debuff { border: 1px solid var(--debuff); border-left-width: 3px; }   /* a debuff: framed, a buff: left bar only */
+.aura .t { font-family: var(--mono); color: var(--muted); }
+.state-line { font-size: 11px; color: var(--muted); margin-top: 4px; min-height: 16px; }
+.state-line b { color: #9fd3ff; }
+.stage { position: relative; background: #0a0c10; border: 1px solid var(--line); border-radius: 8px;
+         overflow: hidden; }
+.stage canvas { width: 100%; height: 100%; display: block; }
+.stage .overlay { position: absolute; top: 8px; left: 10px; font-size: 11px; color: var(--muted);
+                  pointer-events: none; }
+.stage .tools { position: absolute; top: 6px; right: 8px; display: flex; gap: 6px; }
+.stage .tools label { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.bottom { display: grid; grid-template-columns: 1fr 360px; gap: 10px; padding: 0 10px 10px; height: 220px; }
+.timeline { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px;
+            display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.controls { display: flex; gap: 6px; align-items: center; }
+.controls input[type=range] { flex: 1; }
+.controls .time { font-family: var(--mono); min-width: 120px; text-align: right; }
+#hpchart { flex: 1; width: 100%; min-height: 60px; cursor: crosshair; }
+.log { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: auto;
+       font: 11px/1.45 var(--mono); padding: 6px 8px; }
+.log .row { white-space: normal; padding-left: 7ch; text-indent: -7ch; cursor: pointer; opacity: 0.45; }
+.log .row.past { opacity: 1; }
+.log .row.now { background: rgba(240,178,50,0.12); }
+.log .row .tt { color: var(--muted); }
+.log .row.u0 .who { color: var(--c0, #69ccf0); }
+.log .row.u1 .who { color: var(--c1, #c79c6e); }
+.log .row.u2 .who { color: var(--c2, #fff569); }
+.log .row.u3 .who { color: var(--c3, #69ccf0); }
+.log .row.u4 .who { color: var(--c4, #c79c6e); }
+.log .row.u5 .who { color: var(--c5, #fff569); }
+.unit-panel .sub-panel + .sub-panel { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.unit-panel.arena { overflow-y: auto; }
+.team-tag { font-size: 10px; padding: 0 5px; border-radius: 3px; margin-left: 6px; vertical-align: 2px; }
+.team-tag.t0 { background: #1d4f6e; color: #d6efff; }
+.team-tag.t1 { background: #6b4a00; color: #ffe9bf; }
+.team-tag .tgt-ally { color: #ffffff; font-weight: 700; text-decoration: underline dotted; }   /* a friend selected (ABI 9: heals, buffs) */
+.bar.hp.shielded { border-color: #bfe6ff; box-shadow: 0 0 6px rgba(160, 220, 255, 0.55); }   /* an absorb shield is up */
+.stage .overlay b.damp { color: #ffcf7a; font-weight: 600; }
+/* 3v3: three compact panels a side */
+.unit-panel.compact { padding: 8px; }
+.unit-panel.compact .sub-panel + .sub-panel { margin-top: 7px; padding-top: 7px; }
+.unit-panel.compact .sub-panel.dead { opacity: 0.55; }
+.unit-panel.compact h2 { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unit-panel.compact h2 .icon { width: 17px; height: 17px; vertical-align: -4px; margin-right: 5px; }
+.unit-panel.compact .muted.line { font-size: 11px; }
+.unit-panel.compact .bar { height: 13px; margin: 3px 0; }
+.unit-panel.compact .bar > .label { font-size: 10px; }
+.unit-panel.compact .state-line { margin-top: 2px; min-height: 14px; font-size: 10.5px; }
+.dead-tag { color: var(--bad) !important; }
+.cdgrid { display: flex; flex-wrap: wrap; gap: 2px; margin: 4px 0; }
+.cdc { position: relative; width: 18px; height: 18px; border-radius: 3px; overflow: hidden; background: var(--panel2);
+       border: 1px solid #000; text-align: center; }
+.cdc > .icon { width: 100%; height: 100%; margin: 0; border-radius: 0; vertical-align: top; }
+.cdc > b { font: 700 7px/16px var(--sans); color: #dfe3ea; }
+.cdc > i { position: absolute; left: 0; right: 0; top: 0; background: rgba(0, 0, 0, 0.62); }
+.cdc.cd > .icon { filter: saturate(0.35); }
+.cdc > span { position: absolute; inset: 0; font: 700 8.5px/16px var(--mono); color: #fff;
+              text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000; }
+.cdc.hot { border-color: var(--accent); box-shadow: 0 0 4px var(--accent); }
+.auras.chips { flex-direction: row; flex-wrap: wrap; gap: 2px; max-height: 34px; overflow: hidden; }   /* two lines: debuffs first */
+.unit-panel.compact .bars2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.unit-panel.compact .bars2 .bar { margin: 0 0 3px; }
+.unit-panel.compact .bar .combo { margin-left: 5px; gap: 2px; }
+.unit-panel.compact .bar .combo i { width: 7px; height: 7px; }
+.auras.chips .aura { padding: 0 4px; font-size: 10px; gap: 3px; border-left-width: 2px; }
+.auras.chips .aura .icon { width: 11px; height: 11px; vertical-align: -2px; margin-right: 2px; }
+.aura.shield { border-left-color: #8fd0ff; }
+details.bd { font-size: 11px; margin-top: 3px; }
+details.bd > summary { color: var(--muted); cursor: pointer; }
+details.bd > summary b { color: var(--text); font-weight: 600; }
+details.bd table { margin-top: 3px; font-size: 11px; }
+details.bd td, details.bd th { padding: 1px 4px; }
+.log .row.crit { font-weight: 700; }
+/* optional spell/class icons (local, gitignored icons/ folder: tools/import_icons.py) */
+.icon { display: inline-block; width: 16px; height: 16px; border-radius: 3px; vertical-align: -4px; margin-right: 5px; }
+.unit-panel h2 .icon { width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px; }
+.slot > .icon { float: left; width: 26px; height: 26px; margin-right: 6px; border-radius: 4px; }
+.aura .icon { width: 14px; height: 14px; vertical-align: -3px; margin-right: 4px; }
+.log .icon { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; border-radius: 2px; }
+.with-icon { display: flex; align-items: flex-start; }   /* wrapped names stay beside the icon */
+.with-icon > .icon { flex: none; margin-top: 1px; }
+.drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+        background: rgba(10,12,16,0.85); font-size: 18px; z-index: 10; }
+.drop.on { display: flex; }
+
+/* ---- dashboard ---- */
+.dash { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
+.card h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.form { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 10px; align-items: center; }
+.form label { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; }
+td.num, th.num { text-align: right; font-family: var(--mono); }
+.scroll { max-height: 360px; overflow: auto; }
+.wide { grid-column: 1 / -1; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 12px; }
+.kv .k { color: var(--muted); }
+canvas.hist { width: 100%; height: 120px; display: block; margin-top: 8px; }
+@media (max-width: 900px) {
+  .dash { grid-template-columns: 1fr; }
+  .viewer { grid-template-columns: 1fr; height: auto; }
+  .stage { height: 60vh; }
+  .bottom { grid-template-columns: 1fr; height: auto; }
+  .log { max-height: 240px; }
+}
+
+/* rogue combo points */
+.combo { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 6px; }
+.combo i { width: 9px; height: 9px; border-radius: 50%; background: #2a2f3a; border: 1px solid #555c6b; display: inline-block; }
+.combo i.on { background: #f0b232; border-color: #f0b232; }
+
+/* headless review videos (python/duelgym/render.py sets body.review): no controls, the picture only */
+body.review .stage .tools, body.review header.top label, body.review #link3d,
+body.review .controls button, body.review .controls select { display: none !important; }
+body.review .log { overflow: hidden; }
+/* auras above the ability grid (the grid in three tighter columns), so a 720p frame shows both */
+body.review .unit-panel > div:not(.sub-panel) { display: flex; flex-direction: column; }
+body.review .unit-panel .slots { order: 9; grid-template-columns: 1fr 1fr 1fr; gap: 3px; }
+body.review .unit-panel table { order: 10; }
+body.review .unit-panel .slot { min-height: 0; padding: 2px 4px; font-size: 10px; }
+body.review .unit-panel .slot .tm { display: inline; margin-left: 4px; }
+body.review .unit-panel .slot .tm.rdy { display: none; }   /* a slot without a cooldown overlay is ready */

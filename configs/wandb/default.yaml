@@ -1,0 +1,5 @@
+project: wow-model
+entity: null
+group: null
+mode: online              # online | offline | disabled
+tags: []

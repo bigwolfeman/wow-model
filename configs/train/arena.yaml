@@ -1,0 +1,68 @@
+# @package _global_
+# PPO self-play arena trainer, 2v2 or 3v3 (src/sim/python/train_arena.py).
+# Decisions at 20 Hz (sim=hz20); sim=upstream reproduces the upstream trainer.
+#   python src/sim/python/train_arena.py run=my_2v2 'comps=[rogue+mage:rogue+mage]' rollout=async
+defaults:
+  - /sim: hz20
+  - /engine: arena
+  - /reward: arena
+  - /rand: none
+  - /model: arena_mlp
+  - /ppo: default
+  - /league: recent
+  - /rollout: sync
+  - /review: default
+  - /ckpt: default
+  - /wandb: default
+  - /paths: default
+  - _self_
+
+trainer: arena
+run: arena_${now:%Y%m%d_%H%M%S}
+run_dir: ${paths.runs_root}/${run}
+resume: false
+init_from: null           # a fresh run starts from this checkpoint's policy (a resume ignores it)
+seed: 1
+device: cuda
+amp: bf16
+envs: 768
+threads: 16
+total_steps: 5.0e9
+max_iters: 0
+
+comps: null               # explicit matchups: [rogue+mage:rogue+mage, ...] (rogue+mage:rogue+mage when both are null)
+teams: null               # a team pool: [rogue+mage, warrior+mage], both teams drawn per episode
+
+opponents:
+  pool_frac: 0.2
+  bot_frac: 0.15
+  pool_every: 50
+  pool_size: 20
+  pool_in_ckpt: 5
+  change_every_s: 64.0
+
+eval:
+  every: 25
+  envs: 256
+  seed: 4321
+
+record:
+  every: 100
+  pairs: 3                # teams runs: comp pairs recorded each time (rotating)
+  sampled: false          # also record sampled replays at every record step (review steps always get them:
+                          # the review's anomaly pick needs the policy's own variety, not only its greedy play)
+  keep_steps: 10
+
+log:
+  ep_window: 500
+  play_window: 400
+  pair_window: 400
+
+ckpt:
+  latest_every: 50
+
+hydra:
+  run:
+    dir: ${run_dir}
+  job:
+    chdir: false

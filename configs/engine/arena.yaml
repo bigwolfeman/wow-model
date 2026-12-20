@@ -1,0 +1,12 @@
+# Game rules of an arena sim (MODE_ARENA, 2v2 or 3v3; team_size comes from the comps).
+defaults:
+  - duel
+  - _self_
+arena_radius: 40.0
+arena_start_dist: 66.0    # distance between the two gates (yards)
+flag_out_radius: 0.0
+countdown_ms: 5000        # preparation: buffs and stealth only
+arena_pillars: 4          # line of sight and collision; 0 = open arena
+arena_heal_done_pct: -10.0  # the 3.3.5a arena healing-done % (Arena - Dampening 74410); 0 = off
+dampening: 0              # 1 = the growing dampening (not a 3.3.5a rule)
+arena_first_death: 0      # 1 = the match ends at the first death (a retail Solo Shuffle round)

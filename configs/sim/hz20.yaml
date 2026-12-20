@@ -1,0 +1,5 @@
+# Our default: 50 ms ticks, a decision every tick (20 Hz). The stock CMaNGOS world loop and map update run at
+# 50 ms and cannot go below it, so the policy decides once per server update (docs/constitution.md, Constraints).
+tick_ms: 50
+frame_skip: 1
+ruleset: wotlk335       # data/rules/<ruleset>: passed to duelgym.ruleset.compile_ruleset (vanilla1121 when ported)
