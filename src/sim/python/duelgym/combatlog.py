@@ -40,13 +40,17 @@ def format_event(ev, man: Manifest, enums: dict, tick_ms: int, names=("A", "B"))
     if kind == "CAST_INTERRUPT":
         return f"{t:7.2f}  {src} {spell} interrupted: {failn.get(ev.extra, ev.extra)}"
     if kind == "PUSHBACK":
-        return f"{t:7.2f}  {dst} {spell} pushed back (+{ev.amount} ms, #{ev.extra})"
+        # a cast bar gets time back (+); a channel loses it (-, ABI 17 vanilla Spell::DelayedChannel)
+        return f"{t:7.2f}  {dst} {spell} pushed back ({ev.amount:+d} ms, #{ev.extra})"
     if kind == "ENERGIZE":
         return f"{t:7.2f}  {src} gains {ev.amount} power ({spell if ev.spell >= 0 else aura})"
     if kind == "HEAL":
         return f"{t:7.2f}  {dst} heals {ev.amount} ({aura})"
     if kind == "PROC":
-        return f"{t:7.2f}  {src} proc -> {aura}"
+        # a proc that casts a spell (Shadow Weaving, Touch of Weakness) has no aura of its own: name the proc row
+        procs = getattr(man, "procs", None) or []
+        what = aura or (procs[ev.extra].get("key", "?") if 0 <= ev.extra < len(procs) else "?")
+        return f"{t:7.2f}  {src} proc -> {what}"
     if kind == "IMMUNE":
         why = "mechanic immunity" if ev.extra == 1 else "diminishing returns"
         return f"{t:7.2f}  {dst} IMMUNE to {aura} ({why})"

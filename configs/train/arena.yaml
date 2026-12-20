@@ -29,6 +29,7 @@ envs: 768
 threads: 16
 total_steps: 5.0e9
 max_iters: 0
+max_minutes: 0           # wall-clock budget in minutes; 0 = no limit
 
 comps: null               # explicit matchups: [rogue+mage:rogue+mage, ...] (rogue+mage:rogue+mage when both are null)
 teams: null               # a team pool: [rogue+mage, warrior+mage], both teams drawn per episode

@@ -3517,3 +3517,10 @@ int test_yellow_impl(Ctx& c, int a, int v) { return roll_yellow(c, a, v, false);
 void test_deal_impl(Ctx& c, int src, int dst, float dmg) {
     deal_damage(c, src, dst, dmg, SCHOOL_FROST, -1, -1, OUT_HIT, 0);
 }
+/* ABI 17 vanilla hooks */
+void test_partial_resist_row_impl(uint32_t index, uint32_t out[5]) { partial_resist_row(index, out); }
+float test_partial_resist_impl(Ctx& c, int ti, int school, float dmg) { return partial_resist(c, ti, school, false, false, dmg); }
+float test_eff_resist_pct_impl(const Ctx& c, int ti, int school) { return eff_resist_pct(c, ti, school); }
+void test_deal_school_impl(Ctx& c, int src, int dst, float dmg, int school) {
+    deal_damage(c, src, dst, dmg, school, -1, -1, OUT_HIT, 0);
+}

@@ -251,9 +251,12 @@ struct Env {
     int32_t  aoe_sel_on;         /* ... while it resolves (0 = no cap: every unit in reach) */
     /* ABI 17 input delay (DuelGlobals.session_latency_ms / 2 on the server_tick_ms grid): decisions wait here until
      * the world tick that would handle their packets (WorldSession::Update, World::UpdateSessions) */
-    int32_t  pend_n, pend_head;
-    int32_t  pend_tick[DUEL_PEND_MAX];
-    int32_t  pend_act[DUEL_PEND_MAX][DUEL_MAX_UNITS][DUEL_N_ACT_ARENA];
+    int32_t  pend_total;                         /* entries in all rings */
+    int32_t  pend_n[DUEL_MAX_UNITS], pend_head[DUEL_MAX_UNITS];   /* one FIFO per unit (bots may lag more) */
+    int32_t  pend_tick[DUEL_MAX_UNITS][DUEL_PEND_MAX];
+    int32_t  pend_act[DUEL_MAX_UNITS][DUEL_PEND_MAX][DUEL_N_ACT_ARENA];
+    /* ABI 17 bot cadence (DuelGlobals.bot_period_ms): the game time of each bot's next decision */
+    int32_t  bot_next_ms[DUEL_MAX_UNITS];
     /* combat log ring (allocated only when recording) */
     DuelEvent* ev;
     int32_t  ev_head, ev_count;

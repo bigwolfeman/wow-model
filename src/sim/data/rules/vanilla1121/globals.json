@@ -38,6 +38,8 @@
     "map_update_ms": "MapUpdateInterval: 50 ms on Wolfe's stock deploy server (decision 2026-12-20; default 100, minimum 50: Maps/GridDefines.h:44, World/World.cpp:563); casts and auras advance on this grid (Map::DoUpdate, Maps/Map.cpp:886-897)",
     "session_latency_ms": "the bot's client-reported round trip (WorldSession::SetLatency, Server/WorldSession.h:411: m_latency = the latency the client reports); Player::AddGCD cuts the server GCD by min(latency, 300) + min(map diff, 200) (Entities/Player.cpp:21079-21088)",
     "input_delay_ms": "one-way client -> server half of the 60 ms round trip: a decision reaches the server 30 ms later, then waits for the next 50 ms world loop",
+    "bot_period_ms": "not a server rule: the scripted and random eval bots decide every 100 ms of game time (upstream's 10 Hz cadence: tick_ms 50 x frame_skip 2), so their strength does not follow the policy's decision rate (engine.cpp env_decide)",
+    "bot_reaction_ms": "not a server rule: no extra bot reaction delay beyond the 100 ms decision grid and the same 30 ms input delay as the policy (upstream bots react within one decision)",
     "obs_hp_norm": "observation scale for health at level 60 (WotLK obs uses 40000)",
     "skill_factor": "Unit::CalculateEffectiveMissChance / Dodge / Parry (Entities/Unit.cpp:3268, 3298, 3336, 3834-3896): 0.04 % per skill point",
     "resist_skill": "Unit::CalculateEffectiveMagicResistancePercent (Entities/Unit.cpp:3988-4039): max(attacker max skill, 100) = 300 at L60",
@@ -118,5 +120,7 @@
   "map_update_ms": 50,
   "session_latency_ms": 60,
   "input_delay_ms": 30,
+  "bot_period_ms": 100,
+  "bot_reaction_ms": 0,
   "obs_hp_norm": 5000.0
 }

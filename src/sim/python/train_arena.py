@@ -923,8 +923,11 @@ def run(cfg) -> dict:
         out.setdefault("fl", 0.0)
         return out
 
+    t_wall0 = time.monotonic()   # max_minutes: a wall-clock budget, counted from here (eval and records included)
+
     def keep_going(it_, total_) -> bool:
-        return total_ < float(cfg.total_steps) and (int(cfg.max_iters) == 0 or it_ < int(cfg.max_iters))
+        return (total_ < float(cfg.total_steps) and (int(cfg.max_iters) == 0 or it_ < int(cfg.max_iters))
+                and (float(cfg.max_minutes) <= 0 or time.monotonic() - t_wall0 < 60.0 * float(cfg.max_minutes)))
 
     def before(it_):
         """Opponent change and the schedules of this iteration's update."""

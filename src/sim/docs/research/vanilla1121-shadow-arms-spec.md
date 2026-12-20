@@ -548,37 +548,45 @@ Effort is agent work time. S = under 1 h, M = 1-4 h, L = 4-12 h.
 
 ### 6.1 Data only
 
-| # | Task | Effort |
-|---|---|---|
-| D1 | `rules/vanilla1121/ruleset.json` + `globals.json`: §1 values (armor_k 5500, rage 230.6/7.5/2.5, decay 1.25, queue 0, spell_miss_min 1, pushback fields, dr fields, melee_leeway 2.67, server_tick_ms) with core cites | S |
-| D2 | `priest_shadow.json`: the 13 D rows of §3, talents of §2.1, auras, procs (Blackout 10 %, Shadow Weaving, Martyrdom), loadout of §2.5 | M |
-| D3 | `warrior_arms.json` (vanilla): the 26 D rows of §4, talents of §2.2, stances with `stance_rage_keep` 25, procs (Improved Hamstring 15 %, Deep Wounds, Enrage, Blood Craze, Anger Management) | M |
-| D4 | DR group table per §5.11 and trinket spells per §5.14 | S |
-| D5 | `stats.py` vanilla branch (Python): §2.5 formulas, no ratings | M |
-| D6 | Validation fixtures: 20 hand-computed values from §2.5 and §3/§4 (HP, mana, MB avg, MS avg, rage per white hit) checked in a test | S |
+Status on 2026-12-20 (ABI 17). "Done" means built, cited and covered by a test; the test is named.
+
+| # | Task | Effort | Status |
+|---|---|---|---|
+| D1 | `rules/vanilla1121/ruleset.json` + `globals.json`: §1 values (armor_k 5500, rage 230.6/7.5/2.5, decay 1.25, queue 0, spell_miss_min 1, pushback fields, dr fields, melee_leeway 2.67, server_tick_ms) with core cites | S | Done. Cites in `globals.json` `_source`. `armor_k` is 550 (the engine computes 0.1 x armor / armor_k, the same 5500 at 60). Also server grid 50/50, session latency 60 (RTT), input delay 30, bot cadence 100/0. `test_globals_are_the_stock_server` |
+| D2 | `priest_shadow.json`: the 13 D rows of §3, talents of §2.1, auras, procs (Blackout 10 %, Shadow Weaving, Martyrdom), loadout of §2.5 | M | Done (plus Touch of Weakness, Inner Focus, Will of the Forsaken, the Insignia). `test_mind_blast_hit_size`, `validate.py --ruleset vanilla1121` |
+| D3 | `warrior_arms.json` (vanilla): the 26 D rows of §4, talents of §2.2, stances with `stance_rage_keep` 25, procs (Improved Hamstring 15 %, Deep Wounds, Enrage, Blood Craze, Anger Management) | M | Done, 22 slots. Left out (listed in the file's `_build`): Disarm, Thunder Clap, Demoralizing Shout, Cleave, Sweeping Strikes, Retaliation, Shield Bash / Wall, Battle Shout recast, the bow. `test_mortal_strike_hit_size_and_gcd_latency`, `test_execute_spends_all_rage` |
+| D4 | DR group table per §5.11 and trinket spells per §5.14 | S | Done (`common.json`: Insignia of the Horde 5579 / 23276) |
+| D5 | `stats.py` vanilla branch (Python): §2.5 formulas, no ratings | M | Done (`compute_stats_vanilla`, picked by `"stat_model": "vanilla1121"`). Priest AP is Str - 10 = 24, not the 48 in §2.5 |
+| D6 | Validation fixtures: 20 hand-computed values from §2.5 and §3/§4 (HP, mana, MB avg, MS avg, rage per white hit) checked in a test | S | Done. `tests/python/test_vanilla1121.py`, C `test_vanilla_rules_abi17`, `docs/validation_vanilla1121.md` |
 
 ### 6.2 C++
 
-Ordered by effect on duel outcome, then by dependency.
+Ordered by effect on duel outcome, then by dependency. Every rule is behind a `rule_flags` bit or a vanilla-only
+global, so `wotlk335` keeps the upstream digests.
 
-| # | Task | Cite | Effort |
-|---|---|---|---|
-| C1 | Melee table: weapon skill, 0.04/point, no glance or crush in PvP, no dodge from behind for players, no avoidance while casting | §5.1 | M |
-| C2 | Rage: vanilla formula, white-only attacker rage, victim rage from all damage, none on dodge/parry, 0.1 truncation | §5.5 | M |
-| C3 | Spell resist: school resistance in the loadout, binary rule, partial resist table, spell miss floor | §5.3, §5.4 | L |
-| C4 | Server tick quantization: action start on a 50 ms grid, cast completion on the map grid, GCD latency rule as an option (on for human, off for bot) | §5.18 | M |
-| C5 | Pushback sequence 1000-200 ms without cap; channel same ms; DoTs do not push | §5.9 | S |
-| C6 | Fear break by damage chance; cower break on any damage | §5.12 | S |
-| C7 | Mechanic resist chance auras (Hardiness, Unbreakable Will) | §5.13 | S |
-| C8 | New effects: VE heal-caster proc, periodic leech (DP), heal-taken strongest-only rule | §5.15 | M |
-| C9 | Flat armor and flat damage-done auras with charges lost on hit taken (Inner Fire, Sunder stacks, Touch of Weakness) | §3, §4 | M |
-| C10 | Wand auto-repeat (own swing timer, no casting while moving) and Shadowform `stances_not` restriction | §3 | M |
-| C11 | Per-unit melee reach from race model; spell range leeway and 10 % cast tolerance | §5.16 | S |
-| C12 | Blood Fury script, armor formula without ceil, duel end at 1 HP | §5.7, §5.14, §5.19 | S |
-| C13 | Deferred: Mana Burn, Fade/threat, weapon swap for Shield Bash and Shield Wall | §3, §4 | L |
+| # | Task | Cite | Effort | Status |
+|---|---|---|---|---|
+| C1 | Melee table: weapon skill, 0.04/point, no glance or crush in PvP, no dodge from behind for players, no avoidance while casting | §5.1 | M | Done (`RF_MELEE_SKILL`). `validate.py` white table |
+| C2 | Rage: vanilla formula, white-only attacker rage, victim rage from all damage, none on dodge/parry, 0.1 truncation | §5.5 | M | Done (`RF_RAGE_VANILLA`; also the Execute rule). C: 32.5 / 10.8 from a 1000 hit, Execute 1650 / 825 |
+| C3 | Spell resist: school resistance in the loadout, binary rule, partial resist table, spell miss floor | §5.3, §5.4 | L | Done (`RF_SPELL_RESIST`). C: rows at 0 and 10 resistance (index 250 = 9200/600/200), the 20/40 % portions |
+| C4 | Server tick quantization: action start on a 50 ms grid, cast completion on the map grid, GCD latency rule as an option (on for human, off for bot) | §5.18 | M | Done. `server_tick_ms`, `map_update_ms`, `input_delay_ms`, `session_latency_ms` (the bot also gets 60 ms: Wolfe's call). C: GCD 1390, the input delay |
+| C5 | Pushback sequence 1000-200 ms without cap; channel same ms; DoTs do not push | §5.9 | S | Done (`RF_PUSHBACK_SEQ`). C: 1000, 800, 600, 400, 200, 200 and the cap |
+| C6 | Fear break by damage chance; cower break on any damage | §5.12 | S | Done (`break_chance_div` 1350). C: 675 damage breaks it half the time, 1350 always |
+| C7 | Mechanic resist chance auras (Hardiness, Unbreakable Will) | §5.13 | S | Done (`AE_MECHANIC_RESIST_PCT`, also Focused Casting vs interrupts) |
+| C8 | New effects: VE heal-caster proc, periodic leech (DP), heal-taken strongest-only rule | §5.15 | M | Done (the strongest-only rule was already upstream's). `test_vampiric_embrace_heals_from_shadow_damage` |
+| C9 | Flat armor and flat damage-done auras with charges lost on hit taken (Inner Fire, Sunder stacks, Touch of Weakness) | §3, §4 | M | Done (`RF_ARMOR_FLOAT`, `AE_MOD_ARMOR_FLAT`, `AE_MOD_DMG_DONE_FLAT`). C: 20 Inner Fire charges |
+| C10 | Wand auto-repeat (own swing timer, no casting while moving) and Shadowform `stances_not` restriction | §3 | M | Done. `test_wand_auto_repeat` |
+| C11 | Per-unit melee reach from race model; spell range leeway and 10 % cast tolerance | §5.16 | S | Not needed for this matchup: Orc and Undead both have reach 1.5, so the one global is exact. Leeway and the 10 % tolerance are upstream's |
+| C12 | Blood Fury script, armor formula without ceil, duel end at 1 HP | §5.7, §5.14, §5.19 | S | Done (Blood Fury in data: +25 % of sheet AP, -50 % healing; 1 HP end was upstream's) |
+| C13 | Deferred: Mana Burn, Fade/threat, weapon swap for Shield Bash and Shield Wall | §3, §4 | L | Deferred, not built |
+
+Also built (not in the list): `RF_REGEN_TICKS` (2 s regen ticks at a random phase), the obs health scale
+(`obs_hp_norm` 5000), channels on a target (Mind Flay's snare and damage end together), the vanilla scripted bots
+(Shadow Priest, Arms Warrior) with a tick-free cadence (`bot_period_ms`), and the vanilla fingerprint
+(`tools/fingerprint.py --ruleset vanilla1121`, reference in `data/rules/vanilla1121/fingerprint.txt`).
 
 ### 6.3 Referee and deploy server patch
 
-| # | Task | Effort |
-|---|---|---|
-| P1 | Lower `MIN_MAP_UPDATE_DELAY` (`GD:44`) and `WORLD_SLEEP_CONST` (`WR:32`) to reach a 33 ms update, and measure CPU on the deploy box | S to patch, M to measure |
+| # | Task | Effort | Status |
+|---|---|---|---|
+| P1 | Lower `MIN_MAP_UPDATE_DELAY` (`GD:44`) and `WORLD_SLEEP_CONST` (`WR:32`) to reach a 33 ms update, and measure CPU on the deploy box | S to patch, M to measure | Dropped: the policy runs at 20 Hz on a stock server (50 ms world loop, 50 ms map update), Wolfe's decision of 2026-12-20 |

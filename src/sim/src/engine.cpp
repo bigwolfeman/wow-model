@@ -154,8 +154,12 @@ static void env_reset_episode(DuelSim* s, Env* e) {
     e->winner = -1;
     e->end_reason = 0;
     e->n_proj = 0;
-    e->pend_n = 0;          /* ABI 17: decisions in flight belong to the old episode */
-    e->pend_head = 0;
+    e->pend_total = 0;      /* ABI 17: decisions in flight belong to the old episode */
+    for (int i = 0; i < DUEL_MAX_UNITS; ++i) {
+        e->pend_n[i] = 0;
+        e->pend_head[i] = 0;
+        e->bot_next_ms[i] = 0;
+    }
     e->episode++;
     e->arena = cfg.mode == MODE_ARENA;
     e->n_units = units_of(s);
@@ -652,11 +656,11 @@ static void apply_decision(Ctx& c, int i, const int32_t* a) {
 
 /* ABI 17: the tick at which a decision made now takes effect: now + input_delay_ms, up to the next server_tick_ms grid
  * point (WORLD_SLEEP_CONST, WorldRunnable.cpp:32: each world loop handles the packets that arrived meanwhile) */
-static int64_t decision_due_tick(const DuelSim* s, const Env* e) {
+static int64_t decision_due_tick(const DuelSim* s, const Env* e, int32_t extra_ms) {
     const DuelGlobals& g = s->r.g;
     const int64_t tm = s->cfg.tick_ms;
-    if (g.input_delay_ms <= 0 && g.server_tick_ms <= 0) return (int64_t)e->tick;
-    int64_t ms = (int64_t)e->tick * tm + (g.input_delay_ms > 0 ? g.input_delay_ms : 0);
+    if (g.input_delay_ms <= 0 && g.server_tick_ms <= 0 && extra_ms <= 0) return (int64_t)e->tick;
+    int64_t ms = (int64_t)e->tick * tm + (g.input_delay_ms > 0 ? g.input_delay_ms : 0) + extra_ms;
     if (g.server_tick_ms > 0) ms = (ms + g.server_tick_ms - 1) / g.server_tick_ms * g.server_tick_ms;
     return (ms + tm - 1) / tm;
 }
@@ -675,9 +679,19 @@ void env_decide(DuelSim* s, Env* e, const int32_t* actions) {
         e->gates_open = 1;
     }
     int32_t act[DUEL_MAX_UNITS][DUEL_N_ACT_ARENA];
+    bool skip[DUEL_MAX_UNITS] = {};
+    const int32_t bp = s->r.g.bot_period_ms;
+    const int64_t now_ms = (int64_t)e->tick * s->cfg.tick_ms;
     for (int i = 0; i < e->n_units; ++i) {
         act[i][3] = e->arena ? target_slot_of(e, i, e->u[i].target) : 0;
         if (e->bot[i] != BOT_NONE) {
+            /* ABI 17: a bot decides once per bot_period_ms of game time (a fixed grid), so its reaction speed does not
+             * follow the policy's decision rate; between its decisions it sends nothing and its held input stays */
+            if (bp > 0 && now_ms < e->bot_next_ms[i]) {
+                skip[i] = true;
+                continue;
+            }
+            if (bp > 0) e->bot_next_ms[i] = (int32_t)((now_ms / bp + 1) * bp);
             bot_action(s, e, i, e->bot[i], act[i]);
         } else if (actions) {
             for (int k = 0; k < A; ++k) act[i][k] = actions[i * A + k];
@@ -689,12 +703,20 @@ void env_decide(DuelSim* s, Env* e, const int32_t* actions) {
     }
     /* ABI 17 input delay: the decision's packets reach the server input_delay_ms later and are handled at the next
      * world tick (server_tick_ms grid). Without either it applies at once, as before. */
-    const int64_t due = decision_due_tick(s, e);
-    if (due > (int64_t)e->tick) {
-        const int slot = (e->pend_head + e->pend_n) % DUEL_PEND_MAX;
-        e->pend_tick[slot] = (int32_t)due;
-        memcpy(e->pend_act[slot], act, sizeof act);
-        e->pend_n++;
+    const int64_t due = decision_due_tick(s, e, 0);
+    const int64_t due_bot = s->r.g.bot_reaction_ms > 0 ? decision_due_tick(s, e, s->r.g.bot_reaction_ms) : due;
+    bool queue = e->pend_total > 0;
+    for (int i = 0; i < e->n_units && !queue; ++i)
+        queue = skip[i] || (e->bot[i] != BOT_NONE ? due_bot : due) > (int64_t)e->tick;
+    if (queue) {   /* each unit's decision joins its own FIFO; apply_pending hands it over when it is due */
+        for (int i = 0; i < e->n_units; ++i) {
+            if (skip[i]) continue;
+            const int slot = (e->pend_head[i] + e->pend_n[i]) % DUEL_PEND_MAX;
+            e->pend_tick[i][slot] = (int32_t)(e->bot[i] != BOT_NONE ? due_bot : due);
+            memcpy(e->pend_act[i][slot], act[i], sizeof act[i]);
+            e->pend_n[i]++;
+            e->pend_total++;
+        }
         return;
     }
     /* Random order per decision so no slot always acts first. */
@@ -707,12 +729,16 @@ void env_decide(DuelSim* s, Env* e, const int32_t* actions) {
  * (World::UpdateSessions runs before the map update in each world loop, World.cpp:1763) */
 static void apply_pending(Ctx& c) {
     Env* e = c.e;
-    while (e->pend_n > 0 && e->pend_tick[e->pend_head] <= (int32_t)e->tick) {
-        int order[DUEL_MAX_UNITS];
-        unit_order(e, order);
-        for (int k = 0; k < e->n_units; ++k) apply_decision(c, order[k], e->pend_act[e->pend_head][order[k]]);
-        e->pend_head = (e->pend_head + 1) % DUEL_PEND_MAX;
-        e->pend_n--;
+    int order[DUEL_MAX_UNITS];
+    unit_order(e, order);   /* random order per tick so no slot always acts first; each unit's own FIFO in order */
+    for (int k = 0; k < e->n_units; ++k) {
+        const int i = order[k];
+        while (e->pend_n[i] > 0 && e->pend_tick[i][e->pend_head[i]] <= (int32_t)e->tick) {
+            apply_decision(c, i, e->pend_act[i][e->pend_head[i]]);
+            e->pend_head[i] = (e->pend_head[i] + 1) % DUEL_PEND_MAX;
+            e->pend_n[i]--;
+            e->pend_total--;
+        }
     }
 }
 
@@ -937,7 +963,7 @@ void env_tick(DuelSim* s, Env* e) {
         arena_gates_open(c);
         e->gates_open = 1;
     }
-    if (e->pend_n > 0) apply_pending(c);   /* ABI 17 */
+    if (e->pend_total > 0) apply_pending(c);   /* ABI 17 */
     /* ABI 17: with a map update interval longer than the tick, the units update only every map_update_ms, by that
      * much (Map::Update, the diff of MapManager's timer); client movement still runs every tick */
     const int32_t mu = s->r.g.map_update_ms;
@@ -1213,7 +1239,7 @@ DUEL_API int32_t duel_describe_enums(char* buf, int32_t len) {
     F(Globals, rule_flags) F(Globals, skill_factor) F(Globals, resist_skill) F(Globals, resist_cap_pct) \
     F(Globals, pushback_step_ms) F(Globals, pushback_min_ms) F(Globals, server_tick_ms)          \
     F(Globals, map_update_ms) F(Globals, session_latency_ms) F(Globals, obs_hp_norm)             \
-    F(Globals, input_delay_ms)                                                                    \
+    F(Globals, input_delay_ms) F(Globals, bot_period_ms) F(Globals, bot_reaction_ms)              \
     F(Ruleset, n_spells) F(Ruleset, n_auras) F(Ruleset, n_procs) F(Ruleset, n_classes)           \
     F(Ruleset, g) F(Ruleset, spells) F(Ruleset, auras) F(Ruleset, procs) F(Ruleset, classes)     \
     F(Config, num_envs) F(Config, num_threads) F(Config, tick_ms) F(Config, frame_skip)          \
@@ -1295,6 +1321,10 @@ static int validate(const DuelRuleset* r, const DuelConfig* cfg, char* err, int3
         const int64_t span = (int64_t)cfg->tick_ms * cfg->frame_skip;
         const int64_t lag = (int64_t)g.input_delay_ms + g.server_tick_ms + cfg->tick_ms;
         if (lag / span + 1 >= DUEL_PEND_MAX) return fail(err, errlen, "globals: input_delay_ms too long for DUEL_PEND_MAX");
+        if (g.bot_period_ms < 0 || g.bot_reaction_ms < 0) return fail(err, errlen, "globals: bot_period_ms / bot_reaction_ms < 0");
+        const int64_t bspan = g.bot_period_ms > span ? g.bot_period_ms : span;   /* a bot's decisions in flight */
+        if ((lag + g.bot_reaction_ms) / bspan + 1 >= DUEL_PEND_MAX)
+            return fail(err, errlen, "globals: bot_reaction_ms too long for DUEL_PEND_MAX");
     }
     if (cfg->mode == MODE_ARENA && cfg->team_size != 0 && cfg->team_size != 2 && cfg->team_size != 3)
         return fail(err, errlen, "team_size must be 2 or 3 (0 = 2)");

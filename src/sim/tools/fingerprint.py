@@ -7,6 +7,8 @@ duel (for example the N-unit work for 2v2) has to reproduce the same digest bit 
   python tools/fingerprint.py --check      # compares with build/fingerprint.txt (exit 1 if different)
   python tools/fingerprint.py --dll old/duelcore.dll --save   # the reference digest from an older build
   python tools/fingerprint.py --arena --check   # the same for 2v2 and 3v3 (build/fingerprint_arena.txt)
+  python tools/fingerprint.py --ruleset vanilla1121 --check   # the vanilla duel against its tracked reference
+  python tools/fingerprint.py --ruleset vanilla1121 --threads 1 --check   # must match at 1, 4, 8 and 16 threads
 
 ABI 9 (2026-10-09, 3v3 and target slots of friends and foes): the duel digest did not change (e6fafcb1...): the duel
 is bit-identical to ABI 8. Only the hashing was adapted: the episode statistics are hashed field by field for the
@@ -25,6 +27,12 @@ Shout's area fear in the arena); without those four the per-step hashes equal AB
 ABI 16 (2026-12-20, decision-rate-free health history): the hp_d1 / hp_d3 windows and the priest bot's "hit in the
 last second" check count game time (1 s, 3 s) instead of 10 / 30 decisions. At 100 ms decisions (50 ms ticks, frame
 skip 2, the digest's settings) they are the same 10 / 30 decisions, so both digests stay the upstream ones.
+
+ABI 17 (2026-12-20, the vanilla 1.12.1 ruleset): both wotlk335 digests stay the upstream ones (84f759ed..., 3ffee5d6...):
+every vanilla mechanic is gated by a ruleset field. The vanilla duel has its own digest (--ruleset vanilla1121): the
+same three modes over its four pairings at the vanilla decision rate (50 ms ticks, frame skip 1 = 20 Hz) for the same
+game time (6000 ticks), checked against the tracked reference data/rules/vanilla1121/fingerprint.txt (not build/:
+the reference ships with the ruleset). It must not depend on the thread count.
 """
 from __future__ import annotations
 
@@ -59,10 +67,17 @@ def canonical_stats(st: np.ndarray) -> bytes:
     return b"".join(out)
 
 
-def digest(steps: int = 3000, envs_per_pair: int = 16, dll: str | None = None) -> tuple[str, dict]:
+# per ruleset: the decision rate the digest runs at, and the decisions that cover the same game time (300 s)
+_RULESET_RUN = {"wotlk335": ({}, 3000), "vanilla1121": ({"tick_ms": 50, "frame_skip": 1}, 6000)}
+
+
+def digest(steps: int | None = None, envs_per_pair: int = 16, dll: str | None = None, ruleset_name: str = "wotlk335",
+           threads: int = 4) -> tuple[str, dict]:
     if dll:
         core.load_library(dll)   # the library is cached process-wide: load the requested build first
-    R, man, _ = ruleset.compile_ruleset()
+    cfg, default_steps = _RULESET_RUN[ruleset_name]
+    steps = default_steps if steps is None else steps
+    R, man, _ = ruleset.compile_ruleset(ruleset_name)
     E = core.enums()
     nc = len(man.classes)
     pairs = [(i, j) for i in range(nc) for j in range(nc)]
@@ -72,7 +87,8 @@ def digest(steps: int = 3000, envs_per_pair: int = 16, dll: str | None = None) -
     info = {}
     for mode in ("bots", "random", "actions"):
         # "actions": masked random actions fed through the API (the agents' path) with HP shaping on
-        sim = core.DuelCore(R, num_envs=n, num_threads=4, shaping_hp_coef=0.5 if mode == "actions" else 0.0)
+        sim = core.DuelCore(R, num_envs=n, num_threads=threads, shaping_hp_coef=0.5 if mode == "actions" else 0.0,
+                            **cfg)
         rng = np.random.default_rng(77)
         try:
             sim.set_matchups(mu)
@@ -167,15 +183,20 @@ def main():
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--dll", help="digest with another duelcore build (e.g. the one before a refactor)")
     ap.add_argument("--arena", action="store_true", help="the 2v2 / 3v3 digest instead (build/fingerprint_arena.txt)")
+    ap.add_argument("--ruleset", default="wotlk335", choices=sorted(_RULESET_RUN))
+    ap.add_argument("--threads", type=int, default=4)
     a = ap.parse_args()
     if a.arena:
         if a.dll:
             core.load_library(a.dll)
         d, info = arena_digest()
     else:
-        d, info = digest(dll=a.dll)
+        d, info = digest(dll=a.dll, ruleset_name=a.ruleset, threads=a.threads)
     print(d, info)
-    path = REPO / "build" / ("fingerprint_arena.txt" if a.arena else "fingerprint.txt")
+    if a.ruleset != "wotlk335":
+        path = REPO / "data" / "rules" / a.ruleset / "fingerprint.txt"
+    else:
+        path = REPO / "build" / ("fingerprint_arena.txt" if a.arena else "fingerprint.txt")
     if a.save:
         path.write_text(d + "\n", encoding="utf-8")
         print(f"saved {path}")

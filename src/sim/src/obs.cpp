@@ -6,6 +6,10 @@
  * not observed (a player can't see them); an enemy's cooldowns appear only as
  * a tracker of the uses this unit's team saw (mem.*.cd), as an addon shows. */
 #include "internal.h"
+
+/* ABI 17: the max-health feature's scale, from the ruleset (vanilla1121: 5000 for level-60 health); 0 = 40000, the
+ * level-80 value upstream divides by */
+static inline float hp_norm(const DuelSim* s) { return s->r.g.obs_hp_norm > 0.0f ? s->r.g.obs_hp_norm : 40000.0f; }
 #include <cstdio>
 #include <cstdarg>
 #include <cstdlib>
@@ -177,7 +181,7 @@ static void unit_heal_info(ObsWriter& w, const char* who, const Unit& u, int obs
     float taken = (1.0f + u.heal_taken_pct / 100.0f) * (1.0f + u.heal_taken_pos / 100.0f);
     PUT(w, clipf(ab / mh, 0.0f, 2.0f), "%s.absorb", who);
     PUT(w, clipf(ab_mine / mh, 0.0f, 2.0f), "%s.absorb_mine", who);
-    PUT(w, clip01(hot / 15000.0f), "%s.hot_mine", who);
+    PUT(w, clip01(hot / (hp_norm(s) * 0.375f)), "%s.hot_mine", who);   /* 15000 at the level-80 scale */
     PUT(w, clip01((float)nd / 4.0f), "%s.magic_debuffs", who);
     PUT(w, clip01((float)nb / 4.0f), "%s.magic_buffs", who);
     PUT(w, w.out ? clipf(taken, 0.0f, 2.0f) : 1.0f, "%s.heal_taken", who);
@@ -272,7 +276,7 @@ static void obs_emit(const DuelSim* s, const Env* e, int agent, ObsWriter& w) {
     for (int k = 0; k < s->r.n_classes; ++k) PUT(w, me.cls == k, "self.class[%d]", k);
     PUT(w, me.max_hp > 0.0f ? me.hp / me.max_hp : 0.0f, "self.hp");
     PUT(w, me.max_power > 0.0f ? me.power / me.max_power : 0.0f, "self.power");
-    PUT(w, me.max_hp / 40000.0f, "self.max_hp");
+    PUT(w, me.max_hp / hp_norm(s), "self.max_hp");
     unit_flags(w, "self", me, c, true);
     unit_cast(w, "self", me, s);
     PUT(w, (float)me.gcd_ms / 1500.0f, "self.gcd");
@@ -307,7 +311,7 @@ static void obs_emit(const DuelSim* s, const Env* e, int agent, ObsWriter& w) {
     /* ---- enemy (only what a player can see; nothing but the class while stealthed and unseen) ---- */
     bool vis = !w.out || can_see(c, agent, ti);
     for (int k = 0; k < s->r.n_classes; ++k) PUT(w, en.cls == k, "enemy.class[%d]", k);
-    PUT(w, en.max_hp / 40000.0f, "enemy.max_hp");
+    PUT(w, en.max_hp / hp_norm(s), "enemy.max_hp");
     PUT(w, vis ? 1.0f : 0.0f, "enemy.visible");
     int hide0 = w.n;
     PUT(w, en.max_hp > 0.0f ? en.hp / en.max_hp : 0.0f, "enemy.hp");
@@ -413,7 +417,7 @@ static void other_block(ObsWriter& w, const char* who, const Unit& o, const Ctx&
                         bool known, int observer) {
     PUT(w, present ? 1.0f : 0.0f, "%s.present", who);
     for (int k = 0; k < s->r.n_classes; ++k) PUT(w, present && o.cls == k, "%s.class[%d]", who, k);
-    PUT(w, present ? o.max_hp / 40000.0f : 0.0f, "%s.max_hp", who);
+    PUT(w, present ? o.max_hp / hp_norm(s) : 0.0f, "%s.max_hp", who);
     PUT(w, present && o.match_immune ? 1.0f : 0.0f, "%s.match_immune", who);   /* ABI 14, like max_hp: always known */
     PUT(w, present && unit_alive(o) ? 1.0f : 0.0f, "%s.alive", who);
     PUT(w, known ? 1.0f : 0.0f, "%s.known", who);
@@ -483,7 +487,7 @@ static void obs_emit_arena(const DuelSim* s, const Env* e, int agent, ObsWriter&
     PUT(w, unit_alive(me) ? 1.0f : 0.0f, "self.alive");
     PUT(w, me.max_hp > 0.0f ? me.hp / me.max_hp : 0.0f, "self.hp");
     PUT(w, me.max_power > 0.0f ? me.power / me.max_power : 0.0f, "self.power");
-    PUT(w, me.max_hp / 40000.0f, "self.max_hp");
+    PUT(w, me.max_hp / hp_norm(s), "self.max_hp");
     PUT(w, me.match_immune ? 1.0f : 0.0f, "self.match_immune");   /* ABI 14 */
     unit_flags(w, "self", me, c, true);
     unit_cast(w, "self", me, s);

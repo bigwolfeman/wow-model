@@ -41,8 +41,9 @@ Named values in the data (ABI 5):
   enemy team with a healer, decided at reset: the rogue's Wound Poison); effect target "ENEMY_AOE_OTHER" (an area
   effect that skips the explicit target).
   ABI 17 (vanilla 1.12.1 rules, docs/research/vanilla1121-shadow-arms-spec.md): globals "rule_flags": ["MELEE_SKILL",
-  ...] (RF_* names) and the server grid (server_tick_ms, map_update_ms, session_latency_ms, input_delay_ms); spell
-  "stances_not" (forms it cannot be cast in: Shadowform) and "binary" (true / false overrides the IsBinarySpell rule,
+  ...] (RF_* names), the server grid (server_tick_ms, map_update_ms, session_latency_ms, input_delay_ms) and the
+  eval bots' cadence (bot_period_ms, bot_reaction_ms); spell "stances_not" (forms it cannot be cast in: Shadowform)
+  and "binary" (true / false overrides the IsBinarySpell rule,
   which is computed when RF_SPELL_RESIST is on); aura "break_chance_div" (fear: break chance = damage / div); aura
   effects MECHANIC_RESIST_PCT ("misc_mechanics"), HEAL_CASTER_ON_DMG / MOD_SCHOOL_DMG_DONE_PCT / MOD_DMG_DONE_FLAT
   ("schools"), LEECH_PCT, MOD_ARMOR_FLAT; the class sheet's weapon_skill, defense_skill, resist, spell_hit_school and

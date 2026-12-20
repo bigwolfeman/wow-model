@@ -2336,6 +2336,188 @@ static void test_healer_heal_bonus_abi15() {
     }
 }
 
+/* ---- ABI 17: vanilla 1.12.1 rules (data/rules/vanilla1121, docs/research/vanilla1121-shadow-arms-spec.md) ----------
+ * Each block switches the fixture to the vanilla rule under test (its RF_* flag and globals). Every expected number is
+ * worked out by hand from the CMaNGOS classic source named in the comment, not read from the engine. */
+extern void test_partial_resist_row_impl(uint32_t index, uint32_t out[5]);
+extern float test_partial_resist_impl(Ctx& c, int ti, int school, float dmg);
+extern float test_eff_resist_pct_impl(const Ctx& c, int ti, int school);
+extern void test_deal_school_impl(Ctx& c, int src, int dst, float dmg, int school);
+
+static void test_vanilla_rules_abi17() {
+    {   /* Player::RewardRage (Entities/Player.cpp:2458-2479), level 60: c = 0.0091107836 * 60^2 + 3.225598133 * 60 +
+         * 4.2652911 = 230.6. A 1000-damage white hit: attacker 1000 / 230.6 * 7.5 = 32.52 -> 32.5 (ModifyPower takes
+         * uint32(rage * 10)); victim 1000 / 230.6 * 2.5 = 10.84 -> 10.8. */
+        T t(3.0f, DBG_FORCE_HIT | DBG_FORCE_NOCRIT);
+        DuelGlobals& g = t.s->r.g;
+        g.rule_flags = RF_RAGE_VANILLA; g.rage_conversion = 230.59999084472656f;
+        t.s->r.classes[1].attack_power = 0.0f;                       /* weapon 1000-1000: exactly 1000 */
+        DuelClassDef& m = t.s->r.classes[0];
+        m.armor = 0.0f; m.power_type = POWER_RAGE; m.max_power = 100.0f;
+        t.u(0).power = 0.0f; t.u(0).max_power = 100.0f;
+        t.u(1).power = 0.0f;
+        t.u(1).swing_ms = 0;
+        t.events();
+        t.tick(1);
+        int dmg = t.last_damage(1);
+        CHECK(dmg == 1000, "vanilla white hit %d (want 1000)", dmg);
+        CHECK(NEAR(t.u(1).power, 32.5f, 1e-4), "attacker rage %.3f (want 32.5)", t.u(1).power);
+        CHECK(NEAR(t.u(0).power, 10.8f, 1e-4), "victim rage %.3f (want 10.8)", t.u(0).power);
+    }
+    {   /* partial resists: Unit::CalculateEffectiveMagicResistancePercent (Unit.cpp:3988-4039) = res / 300 * 100 * 0.75
+         * at level 60; 10 shadow resistance (the Undead racial) = 2.5 % -> index 250 of the inflated table
+         * (InitSpellPartialResistDistribution, Unit.cpp:80-218): halfway between rows 2 {9400,400,200,0,0} and
+         * 3 {9000,800,200,0,0}, each column base + round(diff * 0.5): {9200,600,200,0,0}. 0 resistance: index 0, never
+         * resisted. */
+        uint32_t row[5];
+        test_partial_resist_row_impl(0, row);
+        CHECK(row[0] == 10000 && row[1] == 0 && row[2] == 0 && row[3] == 0 && row[4] == 0, "row 0");
+        test_partial_resist_row_impl(250, row);
+        CHECK(row[0] == 9200 && row[1] == 600 && row[2] == 200 && row[3] == 0 && row[4] == 0,
+              "row 250 = {%u,%u,%u,%u,%u} (want 9200,600,200,0,0)", row[0], row[1], row[2], row[3], row[4]);
+        test_partial_resist_row_impl(10000, row);
+        CHECK(row[4] == 10000, "row 10000 is a full resist");
+        T t(20.0f);
+        t.s->r.g.rule_flags = RF_SPELL_RESIST; t.s->r.g.resist_skill = 300.0f; t.s->r.g.resist_cap_pct = 75.0f;
+        DuelClassDef& w = t.s->r.classes[1];
+        w.resist[SCHOOL_SHADOW] = 0.0f;
+        int full0 = 0;
+        for (int i = 0; i < 4000; ++i) full0 += test_partial_resist_impl(t.c, 1, SCHOOL_SHADOW, 1000.0f) == 1000.0f;
+        CHECK(full0 == 4000, "0 resistance: every hit lands in full (%d / 4000)", full0);
+        w.resist[SCHOOL_SHADOW] = 10.0f;
+        CHECK(NEAR(test_eff_resist_pct_impl(t.c, 1, SCHOOL_SHADOW), 2.5f, 1e-5), "10 res = 2.5 %%");
+        /* the core's portions are 0, 20, 40 % of the damage (portion / NUM_SPELL_PARTIAL_RESISTS, Unit.cpp:4041-4077) */
+        int n[3] = {0, 0, 0}, other = 0;
+        const int N = 40000;
+        for (int i = 0; i < N; ++i) {
+            float d = test_partial_resist_impl(t.c, 1, SCHOOL_SHADOW, 1000.0f);
+            if (d == 1000.0f) n[0]++; else if (d == 800.0f) n[1]++; else if (d == 600.0f) n[2]++; else other++;
+        }
+        /* 3 sigma of a binomial over 40000: p 0.92 -> 163, 0.06 -> 143, 0.02 -> 84 */
+        CHECK(other == 0 && abs(n[0] - 36800) < 163 && abs(n[1] - 2400) < 143 && abs(n[2] - 800) < 84,
+              "10 res: %d full, %d -20 %%, %d -40 %%, %d other (want 36800 / 2400 / 800 / 0)", n[0], n[1], n[2], other);
+        t.s->r.g.rule_flags = 0;
+        CHECK(test_partial_resist_impl(t.c, 1, SCHOOL_SHADOW, 1000.0f) == 1000.0f, "no RF_SPELL_RESIST: no partials");
+    }
+    {   /* pushback: Spell::Delayed (Spells/Spell.cpp:6873-6904) + GetNextDelayAtDamageMsTime (Spell.h:828): 1000, 800,
+         * 600, 400, 200, 200 ms, no limit on the count, never past the full cast time */
+        T t(3.0f, DBG_FORCE_HIT | DBG_FORCE_NOCRIT);
+        DuelGlobals& g = t.s->r.g;
+        g.rule_flags = RF_PUSHBACK_SEQ; g.pushback_ms = 1000; g.pushback_step_ms = 200; g.pushback_min_ms = 200; g.max_pushbacks = 0;
+        t.s->r.spells[S_BOLT].cast_ms = 10000;
+        t.u(1).swing_ms = 100000;
+        CHECK(t.cast(0, S_BOLT) == FAIL_NONE, "10 s cast");
+        t.tick(100);                                                  /* 5000 ms left */
+        const int want[6] = {1000, 800, 600, 400, 200, 200};
+        for (int k = 0; k < 6; ++k) {
+            int before = t.u(0).cast_remaining_ms;
+            t.u(1).swing_ms = 0;
+            t.tick(1);
+            t.u(1).swing_ms = 100000;
+            CHECK(t.u(0).pushbacks == k + 1 && t.u(0).cast_remaining_ms == before - 50 + want[k],
+                  "pushback #%d: %d -> %d (want +%d)", k + 1, before, t.u(0).cast_remaining_ms, want[k]);
+        }
+        t.u(0).cast_remaining_ms = 9900;               /* 9850 + 200 would pass the full cast: capped at 10000 */
+        t.u(1).swing_ms = 0;
+        t.tick(1);
+        /* the swing lands before this tick's 50 ms of casting: capped at 10000, then 9950 */
+        CHECK(t.u(0).cast_remaining_ms == 9950, "pushback stops at the full cast time (%d)", t.u(0).cast_remaining_ms);
+    }
+    {   /* fear break: Unit::HandleRemoveByDamageChanceProc (Spells/UnitAuraProcHandler.cpp:1727-1740): a chance of
+         * damage / (25 * 60 - 150 = 1350) per hit. 675 damage = 50 %, 1350 = 100 %. */
+        T t(20.0f);
+        t.s->r.auras[A_FEAR].break_chance_div = 1350.0f;
+        t.s->r.auras[A_FEAR].flags &= ~AF_BREAK_ON_DAMAGE;
+        int broke = 0;
+        const int N = 4000;
+        for (int i = 0; i < N; ++i) {
+            aura_apply(t.c, 0, 1, A_FEAR, -1, 0.0f, false);
+            t.u(1).hp = t.u(1).max_hp;
+            t.u(1).dr_level[DR_FEAR] = 0;
+            test_deal_school_impl(t.c, 0, 1, 675.0f, SCHOOL_FROST);
+            if (aura_find(t.u(1), A_FEAR, 0) < 0) broke++;
+            else aura_remove_at(t.c, 1, aura_find(t.u(1), A_FEAR, 0), false);
+        }
+        CHECK(abs(broke - 2000) < 95, "675 damage breaks the fear %d / 4000 times (want 2000 +- 3 sigma)", broke);
+        aura_apply(t.c, 0, 1, A_FEAR, -1, 0.0f, false);
+        test_deal_school_impl(t.c, 0, 1, 1350.0f, SCHOOL_FROST);
+        CHECK(aura_find(t.u(1), A_FEAR, 0) < 0, "1350 damage always breaks it");
+    }
+    {   /* Inner Fire 10952: SPELL_AURA_MOD_RESISTANCE (armor) 1395 x 1.3 = 1813, ProcCharges 20, ProcFlags 680 (melee and
+         * ranged hits taken): one charge per landed white hit, gone after the 20th (SpellAuraHolder charges) */
+        T t(3.0f, DBG_FORCE_HIT | DBG_FORCE_NOCRIT);
+        t.s->r.g.rule_flags = RF_ARMOR_FLOAT;
+        DuelAuraDef& inf = t.s->r.auras[A_CASTBUFF];
+        inf.flags = AF_CHARGE_ON_MELEE_TAKEN; inf.charges = 20; inf.duration_ms = 600000;
+        inf.n_effects = 1; inf.effects[0].type = AE_MOD_ARMOR_FLAT; inf.effects[0].value = 1813.0f;
+        aura_apply(t.c, 0, 0, A_CASTBUFF, -1, 0.0f, false);
+        int ai = aura_find(t.u(0), A_CASTBUFF, 0);
+        CHECK(ai >= 0 && t.u(0).auras[ai].charges == 20 && t.u(0).armor_flat == 1813.0f, "Inner Fire: 20 charges, +1813 armor");
+        t.u(0).hp = t.u(0).max_hp = 1e9f;
+        for (int k = 1; k <= 20; ++k) {
+            t.u(1).swing_ms = 0;
+            t.tick(1);
+            ai = aura_find(t.u(0), A_CASTBUFF, 0);
+            if (k < 20) CHECK(ai >= 0 && t.u(0).auras[ai].charges == 20 - k, "after hit %d: %d charges", k, ai >= 0 ? t.u(0).auras[ai].charges : -1);
+        }
+        CHECK(aura_find(t.u(0), A_CASTBUFF, 0) < 0 && t.u(0).armor_flat == 0.0f, "the 20th hit takes the last charge");
+    }
+    {   /* Execute 20662 (WarriorExecute::OnCast, Spells/Scripts/Scripting/ClassScripts/Warrior.cpp:36-41, after TakePower
+         * in Spell::cast, Spell.cpp:3282-3291): 600 + rage x 10 x 1.5 of the rage left after the cost; a hit sets rage
+         * to 0 (WarriorExecuteDamage::OnHit, Warrior.cpp:44-50). 100 rage - 30 cost = 70: 600 + 700 x 1.5 = 1650. */
+        T t(3.0f, DBG_FORCE_HIT | DBG_FORCE_NOCRIT);
+        t.s->r.g.rule_flags = RF_RAGE_VANILLA; t.s->r.g.rage_conversion = 230.59999084472656f;
+        t.s->r.classes[0].armor = 0.0f;
+        DuelSpellDef& ex = t.s->r.spells[S_STRIKE];
+        ex.flags2 |= SF2_EXECUTE_RAGE;
+        ex.effects[0] = eff(EFF_SCHOOL_DAMAGE, TGT_ENEMY, 600, 600, 0.0f, 0.0f, -1);
+        ex.effects[0].per_cp = 1.5f; ex.effects[0].misc = 1000;
+        t.u(1).swing_ms = 100000;
+        t.u(1).power = 100.0f;
+        t.events();
+        CHECK(t.cast(1, S_STRIKE) == FAIL_NONE, "execute");
+        int got = t.last_damage(1);
+        CHECK(got == 1650 && t.u(1).power == 0.0f, "execute at 100 rage: %d (want 1650), rage %.1f (want 0)", got, t.u(1).power);
+        t.u(1).gcd_ms = 0; t.u(1).cd_ms[S_STRIKE] = 0;
+        t.u(1).power = 45.0f;                                           /* 15 left: 600 + 150 x 1.5 = 825 */
+        CHECK(t.cast(1, S_STRIKE) == FAIL_NONE, "execute 2");
+        got = t.last_damage(1);
+        CHECK(got == 825 && t.u(1).power == 0.0f, "execute at 45 rage: %d (want 825)", got);
+    }
+    {   /* GCD latency rule: Player::AddGCD (Entities/Player.cpp:21079-21088): 1500 - min(60 ms latency, 300) -
+         * min(50 ms map diff, 200) = 1390 */
+        T t(20.0f);
+        t.s->r.g.session_latency_ms = 60; t.s->r.g.map_update_ms = 50;
+        CHECK(t.cast(0, S_INSTANT) == FAIL_NONE && t.u(0).gcd_ms == 1390, "GCD %d (want 1390)", t.u(0).gcd_ms);
+        T t2(20.0f);
+        t2.s->r.g.session_latency_ms = 400; t2.s->r.g.map_update_ms = 250;
+        CHECK(t2.cast(0, S_INSTANT) == FAIL_NONE && t2.u(0).gcd_ms == 1000, "GCD caps (%d, want 1500-300-200)", t2.u(0).gcd_ms);
+    }
+    {   /* the input delay and the bot cadence: a decision made at tick 0 with input_delay 30 on a 50 ms world loop is
+         * handled at the next world tick (50 ms); a bot with bot_period 100 decides on every second 50 ms decision */
+        T t(20.0f);
+        t.s->r.g.input_delay_ms = 30; t.s->r.g.server_tick_ms = 50;
+        int32_t a[6] = {1 + 4, MV_NONE, FC_TARGET, 0, MV_NONE, FC_KEEP};   /* slot 4 = S_INSTANT */
+        env_decide(t.s, t.e, a);
+        CHECK(t.u(0).gcd_ms == 0 && t.e->pend_total == 2, "the decision waits (%d in flight)", t.e->pend_total);
+        t.tick(1);                                     /* tick 0 (0-50 ms): not yet */
+        CHECK(t.u(0).gcd_ms == 0 && t.e->pend_total == 2, "still in flight during tick 0");
+        t.tick(1);                                     /* tick 1 starts at 50 ms: handled first, then 50 ms of GCD */
+        CHECK(t.u(0).gcd_ms == 1500 - 50 && t.e->pend_total == 0, "handled at the 50 ms world tick (gcd %d)", t.u(0).gcd_ms);
+        T b(20.0f);
+        b.s->r.g.bot_period_ms = 100;
+        b.e->bot[0] = BOT_RANDOM;
+        int decided = 0;
+        for (int k = 0; k < 10; ++k) {
+            uint64_t rng0 = b.e->rng;
+            env_decide(b.s, b.e, nullptr);
+            decided += b.e->bot_next_ms[0] == (k / 2 + 1) * 100 && (k % 2 == 0 ? b.e->rng != rng0 : true);
+            b.tick(1);
+        }
+        CHECK(decided == 10, "a 100 ms bot decides on every second 50 ms decision (%d / 10)", decided);
+    }
+}
+
 int main() {
     test_spell_damage_resilience();
     test_spell_crit_resilience();
@@ -2366,6 +2548,7 @@ int main() {
     test_queue_rule();
     test_dr_immune_removes_existing();
     test_rage_refund_quantized();
+    test_vanilla_rules_abi17();
     test_ooc_rage_decay_ticks();
     test_rooted_move_keeps_cast();
     test_cc_taken_from_triggered();

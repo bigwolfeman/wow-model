@@ -29,6 +29,7 @@ envs: 8192
 threads: 16
 total_steps: 1.0e9        # agent decisions (all units) to collect
 max_iters: 0              # 0 = until total_steps
+max_minutes: 0           # wall-clock budget in minutes; 0 = no limit
 
 matchups: all             # "all" or "mage-warrior,warrior-mage"
 

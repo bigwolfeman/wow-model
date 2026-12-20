@@ -598,6 +598,10 @@ typedef struct {
     float   obs_hp_norm;        /* the observation's health scale (0 = 40000, the level-80 value) */
     int32_t input_delay_ms;     /* the time from a decision to its packet in the server's receive queue (one way: half the
                                    round trip, 30 ms for a 60 ms session); applied at the next server_tick_ms grid point */
+    int32_t bot_period_ms;      /* scripted / random bots decide at most once per this much game time, on a fixed grid,
+                                   whatever the policy's decision rate (100 = upstream's 10 Hz); 0 = every decision */
+    int32_t bot_reaction_ms;    /* a bot decision's extra delay before its input leaves (reaction time), on top of
+                                   input_delay_ms; 0 = none */
 } DuelGlobals;
 
 typedef struct {

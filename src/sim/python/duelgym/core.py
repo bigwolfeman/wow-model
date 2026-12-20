@@ -132,7 +132,7 @@ GLOBAL_FIELDS = [
     ("rule_flags", C.c_uint32), ("skill_factor", C.c_float), ("resist_skill", C.c_float), ("resist_cap_pct", C.c_float),
     ("pushback_step_ms", C.c_int32), ("pushback_min_ms", C.c_int32), ("server_tick_ms", C.c_int32),
     ("map_update_ms", C.c_int32), ("session_latency_ms", C.c_int32), ("obs_hp_norm", C.c_float),
-    ("input_delay_ms", C.c_int32),
+    ("input_delay_ms", C.c_int32), ("bot_period_ms", C.c_int32), ("bot_reaction_ms", C.c_int32),
 ]
 
 

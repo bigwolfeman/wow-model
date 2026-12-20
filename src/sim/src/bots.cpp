@@ -247,11 +247,12 @@ static void warrior_bot(BotCtx& b, int32_t out[3]) {
     if (!rd && b.usable(rend)) { out[0] = rend + 1; return; }
 }
 
-/* ABI 17: the vanilla Arms Warrior against a caster (duel only). Charge at the start (out of combat), then Berserker
- * Stance (Tactical Mastery keeps 25 rage) for Intercept, Pummel and Berserker Rage; the Insignia breaks a long stun.
- * In melee: Berserker Rage before the fear, Pummel a cast, Execute, Mortal Strike, Hamstring upkeep, Whirlwind,
- * Heroic Strike with spare rage, Bloodrage and Blood Fury on cooldown, Recklessness when the target is below half
- * health, Intimidating Shout to stop a heal. Overpower and Rend need Battle Stance: the bot does not dance back. */
+/* ABI 17: the vanilla Arms Warrior against a caster (duel only). Charge at the start (out of combat), Intercept
+ * when Charge is gone, the Insignia for a long stun. In melee: Mortal Strike first (Battle Stance is left only once
+ * the rage is at the 25 that Tactical Mastery keeps, or for a Berserker Stance tool), Pummel a cast, Berserker Rage
+ * just before the enemy's Psychic Scream is ready again, Execute, Hamstring upkeep, Bloodrage when low, Blood Fury and
+ * Recklessness for burst, Intimidating Shout to stop a heal, Whirlwind and Heroic Strike with spare rage. Overpower
+ * and Rend are left out: the bot does not dance back to Battle Stance. */
 static void vanilla_warrior_bot(BotCtx& b, int32_t out[3]) {
     const DuelSim* s = b.s;
     const Unit& me = b.e->u[b.a];
@@ -281,26 +282,32 @@ static void vanilla_warrior_bot(BotCtx& b, int32_t out[3]) {
     const bool zerk_on = me.stance == 2;
     const bool melee = in_melee_range(b.c, b.a, tgt);
     const bool caster_busy = en.cast_spell >= 0;
-    /* Berserker Stance once the charge is spent (or in combat): it holds every tool used below */
-    if (!zerk_on && !b.usable(ch) && b.usable(zerk)) { out[0] = zerk + 1; return; }
+    /* the enemy's Psychic Scream cooldown (bots see the full state) */
+    const int scream = slot_of(s, en.cls, ID_PSYCHIC_SCREAM, NIDS(ID_PSYCHIC_SCREAM));
+    const int scream_cd = scream >= 0 ? en.cd_ms[K_OF(s, en).slots[scream]] : 1 << 30;
+    const bool want_zerk = !zerk_on && (me.power <= 25.0f || (d >= 8.0f && !melee) || caster_busy ||
+                                       (scream_cd < 2000 && d < 10.0f));
+    if (want_zerk && b.usable(zerk)) { out[0] = zerk + 1; return; }
     if (!melee) {
         if (d >= 8.0f && b.usable(icp)) { out[0] = icp + 1; return; }
-        if (d < 10.0f && !(en.state & US_SNARED) && !(en.state & US_ROOTED) && b.usable(howl)) { out[0] = howl + 1; return; }
-        if (me.combat_ms < 5000 && me.power < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
+        if (d < 10.0f && !(en.state & (US_SNARED | US_ROOTED)) && b.usable(howl)) { out[0] = howl + 1; return; }
+        if (scream_cd < 1500 && d < 10.0f && b.usable(br)) { out[0] = br + 1; return; }
+        if (me.power < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
         return;
     }
+    if (b.usable(ms)) { out[0] = ms + 1; return; }
     if (caster_busy && b.usable(pum)) { out[0] = pum + 1; return; }
-    if (b.usable(br)) { out[0] = br + 1; return; }   /* before the next Psychic Scream */
-    if (me.power < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
-    if (b.usable(fury)) { out[0] = fury + 1; return; }
-    if (en.hp < 0.5f * en.max_hp && b.usable(reck)) { out[0] = reck + 1; return; }
+    if (scream_cd < 1500 && b.usable(br)) { out[0] = br + 1; return; }
     if (b.usable(ex)) { out[0] = ex + 1; return; }
     if (caster_busy && en.hp < 0.6f * en.max_hp && b.usable(shout)) { out[0] = shout + 1; return; }
-    if (b.usable(ms)) { out[0] = ms + 1; return; }
     const AuraInst* hs = aura_of(s, en, ID_HAMSTRING, NIDS(ID_HAMSTRING), b.a);
-    if ((!hs || hs->remaining_ms < 3000) && !(en.state & US_ROOTED) && b.usable(ham)) { out[0] = ham + 1; return; }
-    if (me.power >= 45.0f && b.usable(ww)) { out[0] = ww + 1; return; }
-    if (me.power >= 60.0f && me.next_swing < 0 && b.usable(hst)) { out[0] = hst + 1; return; }
+    if ((!hs || hs->remaining_ms < 2000) && !(en.state & US_ROOTED) && b.usable(ham)) { out[0] = ham + 1; return; }
+    if (me.power < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
+    if (b.usable(reck)) { out[0] = reck + 1; return; }
+    if (b.usable(fury)) { out[0] = fury + 1; return; }
+    const int ms_cd = ms >= 0 ? me.cd_ms[K_OF(s, me).slots[ms]] : 0;
+    if (me.power >= 30.0f + 25.0f && ms_cd > 1500 && b.usable(ww)) { out[0] = ww + 1; return; }   /* keep MS's 30 */
+    if (me.power >= 30.0f + 15.0f && ms_cd > 1500 && me.next_swing < 0 && b.usable(hst)) { out[0] = hst + 1; return; }
 }
 
 static void mage_bot(BotCtx& b, int32_t out[3]) {
@@ -1069,6 +1076,9 @@ static void shadow_priest_bot(BotCtx& b, int32_t out[DUEL_N_ACT_ARENA]) {
     if (!aura_of(s, en, ID_VAMPIRIC_EMBRACE, NIDS(ID_VAMPIRIC_EMBRACE), b.a) && press_at(b, tgt, ve, out)) return;
     if (!aura_of(s, en, ID_SWP, NIDS(ID_SWP), b.a) && press_at(b, tgt, swp, out)) return;
     if (press_at(b, tgt, dp, out)) return;
+    /* Mind Blast only while he is held or far (also casting it behind a shield: win rate 0.970 vs 0.972 over 4096
+     * duels, no gain). Mind Flay snares him whenever he is free and unsnared: holding it back for the same safe
+     * moments dropped the win rate to 0.83 against the vanilla warrior bot. */
     if ((held || d > 12.0f) && press_at(b, tgt, mb, out)) return;
     if (!held && d <= 24.0f && !(en.state & US_SNARED) && press_at(b, tgt, mf, out)) return;
     if (!close && !aura_of(s, me, ID_INNER_FIRE, NIDS(ID_INNER_FIRE), b.a) && press_at(b, b.a, inner, out)) return;
