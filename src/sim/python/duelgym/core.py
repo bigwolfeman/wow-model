@@ -104,7 +104,8 @@ class ClassDef(C.Structure):
                 # ABI 11: the loadout rule against a team with a healer (passive aura def swapped at reset)
                 + [("healer", C.c_int32), ("vs_healer_from", C.c_int32), ("vs_healer_to", C.c_int32)]
                 # ABI 17: weapon / defense skill and school resistances (vanilla rules)
-                + [("weapon_skill", C.c_float), ("defense_skill", C.c_float), ("resist", C.c_float * N_SCHOOLS)])
+                + [("weapon_skill", C.c_float), ("defense_skill", C.c_float), ("resist", C.c_float * N_SCHOOLS),
+                   ("spell_hit_school", C.c_float * N_SCHOOLS), ("spell_power_school", C.c_float * N_SCHOOLS)])
 
 
 GLOBAL_FIELDS = [
@@ -131,6 +132,7 @@ GLOBAL_FIELDS = [
     ("rule_flags", C.c_uint32), ("skill_factor", C.c_float), ("resist_skill", C.c_float), ("resist_cap_pct", C.c_float),
     ("pushback_step_ms", C.c_int32), ("pushback_min_ms", C.c_int32), ("server_tick_ms", C.c_int32),
     ("map_update_ms", C.c_int32), ("session_latency_ms", C.c_int32), ("obs_hp_norm", C.c_float),
+    ("input_delay_ms", C.c_int32),
 ]
 
 

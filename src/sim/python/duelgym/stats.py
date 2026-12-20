@@ -78,8 +78,136 @@ def _sum_stats(lo: dict) -> dict:
     return tot
 
 
+# ---- vanilla 1.12.1 (ABI 17): CMaNGOS Classic, docs/research/vanilla1121-shadow-arms-spec.md §2.5 -------------------
+# Player::GetMeleeCritFromAgility / GetDodgeFromAgility (Entities/Player.cpp:5168-5254): agility per 1 % at level L is
+# v1 * (60 - L) / 59 + v60 * (L - 1) / 59 with the class's level-1 and level-60 rates (crit, dodge)
+VANILLA_AGI = {"warrior": ((3.9, 20.0), (3.9, 20.0)), "priest": ((11.0, 20.0), (11.0, 20.0)),
+               "mage": ((12.9, 20.0), (12.9, 20.0)), "rogue": ((2.2, 29.0), (1.1, 14.5))}
+# Player::GetSpellCritFromIntellect (Player.cpp:5256-5290): base + int / (rate0 + rate1 * L)
+VANILLA_INT_CRIT = {"warrior": (0.0, 0.0, 10.0), "rogue": (0.0, 0.0, 10.0), "priest": (2.97, 10.03, 0.82),
+                    "mage": (3.70, 14.77, 0.65)}
+# PLAYER_BASE_DODGE (Entities/StatSystem.cpp:482-496)
+VANILLA_BASE_DODGE = {"warrior": 0.0, "rogue": 0.0, "priest": 3.0, "mage": 3.25}
+# Unit::OCTRegenMPPerSpirit (Entities/Unit.cpp:12240-12261): (spi / div + add) per 2 s tick, halved to per second
+VANILLA_SPIRIT_REGEN = {"priest": (4.0, 12.5), "mage": (4.0, 12.5)}
+SCHOOL_NAMES = ("physical", "holy", "fire", "nature", "frost", "shadow", "arcane")
+
+
+def _f32(x: float) -> float:
+    import struct
+    return struct.unpack("f", struct.pack("f", x))[0]
+
+
+def _vanilla_rate(pair, level: int) -> float:
+    v1, v60 = pair
+    return v1 * (60.0 - level) / 59.0 + v60 * (level - 1.0) / 59.0
+
+
+def compute_stats_vanilla(cd: dict, g: dict) -> dict:
+    """The level-60 CMaNGOS Classic sheet (no ratings, no resilience, no expertise, no dodge DR).
+
+    HP / mana: Player::UpdateMaxHealth / UpdateMaxPower (StatSystem.cpp:154-210): base + min(stat, 20) + 10 (15) per
+    point above 20. Melee AP (StatSystem.cpp:213-260): warrior 3 L + 2 Str - 20, others as listed there, + items.
+    Armor: items + 2 Agi (StatSystem.cpp:134-152). Crit: agility / class rate (+ flat % from items and talents), no base
+    crit. Dodge: class base + agility / class rate; parry 5 % base for classes with the skill (StatSystem.cpp:464-480).
+    Mana per second: spirit (Unit.cpp:12240-12261) + mp5 / 5 (StatSystem.cpp:557-575), the spirit part times the
+    MOD_MANA_REGEN_INTERRUPT % (Meditation) inside the five-second rule. Skills against a player use max(skill, max for
+    level) (Unit.cpp:4127): weapon_skill from the loadout (Orc axe 305), defense 5 L + items."""
+    cls = cd["class"]
+    level = int(g.get("level", 60))
+    lo = cd.get("loadout", {})
+    base = lo.get("base", {})
+    tot = _sum_stats(lo)
+    pct = lo.get("stat_pct", {})
+    ts = lo.get("talent_stats", {})
+    stat = {}
+    for k in STAT_KEYS:
+        stat[k] = math.floor((float(base.get(BASE_KEY[k], 0.0)) + tot.get(k, 0.0)) * (1.0 + pct.get(k, 0.0)))
+    sta, inte, agi, stre, spi = stat["stamina"], stat["intellect"], stat["agility"], stat["strength"], stat["spirit"]
+    out: dict = {}
+    hp = float(base.get("hp", 0.0)) + min(sta, 20) + (sta - min(sta, 20)) * 10 + tot.get("health", 0.0)
+    out["max_hp"] = math.floor(hp * (1.0 + pct.get("health", 0.0)))
+    base_mana = float(base.get("mana", 0.0))
+    out["base_mana"] = base_mana
+    if base_mana > 0:
+        out["max_power"] = math.floor(base_mana + min(inte, 20) + (inte - min(inte, 20)) * 15 + tot.get("mana", 0.0))
+        out["start_power"] = out["max_power"]
+    else:
+        out["max_power"] = g.get("max_rage", 100.0)
+        out["start_power"] = float(lo.get("start_rage", 0.0))
+    if cls == "warrior":
+        ap = level * 3 + 2 * stre - 20
+    elif cls == "rogue":
+        ap = level * 2 + stre + agi - 20
+    else:
+        ap = stre - 10   # priest, mage (the default branch)
+    ap += tot.get("attack_power", 0.0)
+    out["attack_power"] = math.floor(ap * (1.0 + pct.get("attack_power", 0.0)))
+    out["armor"] = math.floor((tot.get("armor", 0.0) + 2 * agi) * (1.0 + pct.get("armor", 0.0)))
+    out["spell_power"] = math.floor(tot.get("spell_power", 0.0))
+    crit_agi, dodge_agi = VANILLA_AGI[cls]
+    out["melee_crit"] = agi / _vanilla_rate(crit_agi, level) + tot.get("crit_pct", 0.0) + ts.get("melee_crit", 0.0)
+    b, r0, r1 = VANILLA_INT_CRIT[cls]
+    out["spell_crit"] = (b + inte / (r0 + r1 * level) if b else 0.0) + tot.get("spell_crit_pct", 0.0) + ts.get("spell_crit", 0.0)
+    out["melee_hit"] = tot.get("hit_pct", 0.0) + ts.get("melee_hit", 0.0)
+    out["spell_hit"] = tot.get("spell_hit_pct", 0.0) + ts.get("spell_hit", 0.0)
+    for k in ("expertise_pct", "armor_pen_pct", "melee_haste", "spell_haste", "resilience", "block"):
+        out[k] = 0.0
+    out["dodge"] = VANILLA_BASE_DODGE[cls] + agi / _vanilla_rate(dodge_agi, level) + tot.get("dodge_pct", 0.0) + ts.get("dodge", 0.0)
+    out["parry"] = (5.0 + tot.get("parry_pct", 0.0) + ts.get("parry", 0.0)) if lo.get("can_parry", cls == "warrior") else 0.0
+    w = lo.get("weapon", {})
+    out["weapon_min"] = float(w.get("min", 0.0))
+    out["weapon_max"] = float(w.get("max", 0.0))
+    out["weapon_speed"] = float(w.get("speed", 0.0))
+    out["normalized_speed"] = NORMALIZED_SPEED.get(w.get("type", "1h"), 2.4)
+    out["mh_type"] = w.get("kind", "dagger" if w.get("type") == "dagger" else "none")
+    out["oh_type"] = "none"
+    out["oh_dmg_mult"] = 0.0
+    out["dw_miss_pct"] = 0.0
+    out["energy_regen"] = 0.0
+    out["stealth_level"] = 0.0
+    out["detect_level"] = float(g.get("player_detect_level", 0.0))
+    out["stun_dur_mult"] = 1.0
+    out["stance_rage_keep"] = float(lo.get("stance_rage_keep", 0.0))
+    div, add = VANILLA_SPIRIT_REGEN.get(cls, (0.0, 0.0))
+    spirit = _f32(_f32(spi / div + add) / 2.0) if div else 0.0          # per second, a float in the core
+    mp5s = tot.get("mp5", 0.0) / 5.0
+    interrupt = min(lo.get("regen_interrupt_pct", 0.0), 100.0)
+    out["mp5_not_casting"] = (mp5s + spirit) * 5.0
+    out["mp5_casting"] = (mp5s + spirit * interrupt / 100.0) * 5.0
+    out["crit_dmg_bonus_pcts"] = [float(p) for p in lo.get("crit_dmg_bonus_pcts", [])]
+    mult = 2.0
+    for p in out["crit_dmg_bonus_pcts"]:
+        mult *= 1.0 + p / 100.0
+    out["melee_crit_mult"] = mult
+    out["dodge_red_pct"] = 0.0
+    out["phys_dmg_mult"] = 1.0
+    out["magic_dmg_mult"] = 1.0
+    out["melee_hit_taken_red"] = 0.0
+    out["crit_taken_red"] = 0.0
+    out["rage_gain_mult"] = 1.0
+    out["speed"] = g.get("run_speed", 7.0) * float(lo.get("speed_mult", 1.0))
+    out["spell_crit_vs_frozen"] = 0.0
+    out["dmg_vs_snared_pct"] = 0.0
+    out["oh_min"] = out["oh_max"] = out["oh_speed"] = 0.0
+    out["oh_normalized_speed"] = 0.0
+    out["weapon_skill"] = float(lo.get("weapon_skill", 5 * level))
+    out["defense_skill"] = float(5 * level + tot.get("defense", 0.0))
+    out["resist"] = {n: tot.get("resist_" + n, 0.0) for n in SCHOOL_NAMES[1:] if tot.get("resist_" + n, 0.0)}
+    out["spell_power_school"] = {n: tot.get("spell_power_" + n, 0.0) for n in SCHOOL_NAMES[1:]
+                                 if tot.get("spell_power_" + n, 0.0)}
+    out["spell_hit_school"] = {n: float(v) for n, v in lo.get("spell_hit_school", {}).items()}
+    out["_stats"] = stat
+    for kk, v in lo.get("overrides", {}).items():
+        out[kk] = v
+    return out
+
+
 def compute_stats(cd: dict, g: dict) -> dict:
-    """Returns a dict with every core.ClassDef float field plus base_mana/meta_crit_dmg_pct."""
+    """Returns a dict with every core.ClassDef float field plus base_mana/meta_crit_dmg_pct. The globals' "stat_model"
+    picks the sheet: absent = the 3.3.5a level-80 sheet below, "vanilla1121" = compute_stats_vanilla (ABI 17)."""
+    if g.get("stat_model") == "vanilla1121":
+        return compute_stats_vanilla(cd, g)
     cls = cd["class"]
     C = CLASS[cls]
     lo = cd.get("loadout", {})

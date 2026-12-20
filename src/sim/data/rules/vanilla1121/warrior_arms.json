@@ -1,0 +1,450 @@
+{
+  "key": "warrior",
+  "class": "warrior",
+  "name": "Arms Warrior",
+  "icon": "classicon_warrior",
+  "power": "rage",
+  "autoattack": true,
+  "_sources": "Values: CMaNGOS Classic Spell.dbc 1.12.1/5875 (sql/base/dbc/original_data/Spell.sql, read through the scratch sqlite of the spec). Behaviour: celguar/mangos-classic 3e0e725 (paths under src/game/). Build and gear: docs/research/vanilla1121-shadow-arms-spec.md sections 2.2, 2.4, 2.5, 4. Facing: the warrior's melee abilities, Charge and Intercept are in spell_facing (sql/base/mangos.sql); shouts are not.",
+  "_build": "Orc 31/20/0 axe 'Mortal Strike Duelist' (spec 2.2), Arcanite Reaper, Rank 10 set + pre-raid blues. Trainer ranks only (Heroic Strike R8, Battle Shout R6). Starts in Battle Stance with Battle Shout (202 AP, folded into the sheet: 3 min with Booming Voice outlasts a duel). Tactical Mastery 5/5 keeps 25 rage on a stance change. Not modelled: Shield Bash / Shield Wall (need a weapon swap), Disarm (removes the main hand only: no effect on a wand priest), Thunder Clap / Demoralizing Shout (attack speed and AP of a caster), Cleave / Sweeping Strikes / Retaliation (no second target, no value against a caster), Battle Shout recast (folded), the bow.",
+  "slots": [
+    "charge", "intercept", "mortal_strike", "overpower", "rend", "hamstring", "piercing_howl", "heroic_strike",
+    "slam", "execute", "sunder_armor", "whirlwind", "pummel", "intimidating_shout", "berserker_rage", "bloodrage",
+    "recklessness", "battle_stance", "defensive_stance", "berserker_stance", "blood_fury",
+    "common:pvp_trinket_warrior"
+  ],
+  "passives": [
+    "battle_stance_aura", "talent_deep_wounds", "talent_overpower_dodge", "talent_improved_hamstring",
+    "talent_enrage", "talent_blood_craze", "talent_anger_management", "racial_hardiness"
+  ],
+  "spells": [
+    {
+      "key": "charge", "name": "Charge", "wow_id": 11578, "icon": "ability_warrior_charge",
+      "_doc": "R3: 8-25 yd (RangeIndex 95), +15 rage (ENERGIZE BP 149 + 1 in rage x 10), triggers 7922; category 44 cooldown 15 s, no GCD; Battle Stance; out of combat only (Attributes 0x10000000 CANT_USED_IN_COMBAT); speed 0 -> BASE_CHARGE_SPEED 27 (Spells/SpellEffects.cpp:5102).",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 15000, "gcd_ms": 0,
+      "range": [8, 25], "category": 44, "stances": ["battle"],
+      "flags": ["REQ_FACING", "REQ_OUT_OF_COMBAT", "NOT_WHILE_ROOTED"],
+      "effects": [
+        {"type": "ENERGIZE", "target": "SELF", "base": [15, 15], "power": "rage"},
+        {"type": "TRIGGER_SPELL", "target": "ENEMY", "spell": "charge_stun_spell"},
+        {"type": "CHARGE", "target": "ENEMY"}
+      ]
+    },
+    {
+      "key": "intercept", "name": "Intercept", "wow_id": 20617, "icon": "ability_rogue_sprint",
+      "_doc": "R3: 8-25 yd, 10 rage, category 872 cooldown 30 s (25 s with the 4 pc set bonus), no GCD, Berserker Stance, triggers 20615 (stun 3 s + 65 damage).",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 10, "cooldown_ms": 30000, "gcd_ms": 0,
+      "range": [8, 25], "category": 872, "stances": ["berserker"], "flags": ["REQ_FACING", "NOT_WHILE_ROOTED"],
+      "effects": [
+        {"type": "TRIGGER_SPELL", "target": "ENEMY", "spell": "intercept_stun_spell"},
+        {"type": "CHARGE", "target": "ENEMY"}
+      ]
+    },
+    {
+      "key": "mortal_strike", "name": "Mortal Strike", "wow_id": 21553, "icon": "ability_warrior_savageblow",
+      "_doc": "R4: normalized weapon damage (SPELL_EFFECT_NORMALIZED_WEAPON_DMG 121, 3.3 s for a 2H) + 160 (BP 159 + 1), healing taken -50 % for 10 s (aura 118 BP -51); 30 rage, category 971 cooldown 6 s, GCD.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 30, "cooldown_ms": 6000, "gcd_ms": 1500,
+      "category": 971, "flags": ["REQ_FACING", "MELEE_RANGE", "REQ_WEAPON"],
+      "effects": [
+        {"type": "WEAPON_DAMAGE", "target": "ENEMY", "base": [160, 160], "value": 1.0},
+        {"type": "APPLY_AURA", "target": "ENEMY", "aura": "mortal_strike_debuff"}
+      ]
+    },
+    {
+      "key": "overpower", "name": "Overpower", "wow_id": 11585, "icon": "ability_meleedamage",
+      "_doc": "R4: normalized weapon damage + 35, cannot be dodged (NO_AVOID), 5 rage, category 65 cooldown 5 s, GCD, Battle Stance. Usable for 4 s after the target dodged (UnitAuraProcHandler.cpp:335-340, REACTIVE_TIMER_START 4000 Entities/Unit.h:986).",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 5, "cooldown_ms": 5000, "gcd_ms": 1500,
+      "category": 65, "stances": ["battle"], "flags": ["REQ_FACING", "MELEE_RANGE", "REQ_ENABLED", "NO_AVOID", "REQ_WEAPON"],
+      "effects": [{"type": "WEAPON_DAMAGE", "target": "ENEMY", "base": [35, 35], "value": 1.0}]
+    },
+    {
+      "key": "rend", "name": "Rend", "wow_id": 11574, "icon": "ability_gouge",
+      "_doc": "R7: 21 per 3 s for 21 s (BP 20 + 1, DurationIndex 86), coef 0, Mechanic 15 bleed; 10 rage, GCD, Battle or Defensive Stance.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 10, "gcd_ms": 1500,
+      "stances": ["battle", "defensive"], "flags": ["REQ_FACING", "MELEE_RANGE", "REQ_WEAPON"],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "rend_bleed"}]
+    },
+    {
+      "key": "hamstring", "name": "Hamstring", "wow_id": 7373, "icon": "ability_shockwave",
+      "_doc": "R3: 45 damage (BP 44 + 1, DmgClass melee) + snare -50 % for 15 s (EffectMechanic 11; no DR: forced LIMITONLY, no PvP cap); 10 rage (7 with gloves 22868 / 22778), GCD, Battle or Berserker Stance.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 10, "gcd_ms": 1500,
+      "stances": ["battle", "berserker"], "flags": ["REQ_FACING", "MELEE_RANGE", "REQ_WEAPON"],
+      "effects": [
+        {"type": "SCHOOL_DAMAGE", "target": "ENEMY", "base": [45, 45], "coef": 0.0},
+        {"type": "APPLY_AURA", "target": "ENEMY", "aura": "hamstring_snare"}
+      ]
+    },
+    {
+      "key": "piercing_howl", "name": "Piercing Howl", "wow_id": 12323, "icon": "spell_shadow_deathscream",
+      "_doc": "Talent: snare -50 % for 6 s on enemies in 10 yd (EffectRadiusIndex 13), Mechanic 11, DmgClass magic, PreventionType silence; 10 rage, GCD, any stance. No facing.",
+      "school": "physical", "defense": "magic", "power": "rage", "cost": 10, "gcd_ms": 1500, "prevention": "silence",
+      "flags": ["NO_TARGET"],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY_AOE", "radius": 10, "aura": "piercing_howl_snare"}]
+    },
+    {
+      "key": "heroic_strike", "name": "Heroic Strike", "wow_id": 11567, "icon": "ability_rogue_ambush",
+      "_doc": "R8: next swing + 138 (BP 137 + 1, SPELL_EFFECT_WEAPON_DAMAGE 17 with the weapon's own speed), 15 rage, no GCD.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 15, "gcd_ms": 0,
+      "flags": ["REQ_FACING", "MELEE_RANGE", "NEXT_SWING", "REQ_WEAPON"],
+      "effects": [{"type": "WEAPON_DAMAGE", "target": "ENEMY", "base": [138, 138], "value": 1.0, "normalized": false}]
+    },
+    {
+      "key": "slam", "name": "Slam", "wow_id": 11605, "icon": "ability_warrior_decisivestrike",
+      "_doc": "R4: weapon damage + 87 (BP 86 + 1), 1.5 s cast that takes pushback (InterruptFlags 15), 15 rage, GCD.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 15, "cast_ms": 1500, "gcd_ms": 1500,
+      "flags": ["REQ_FACING", "MELEE_RANGE", "REQ_WEAPON"], "flags2": ["FREEZE_SWING"],
+      "effects": [{"type": "WEAPON_DAMAGE", "target": "ENEMY", "base": [87, 87], "value": 1.0, "normalized": false}]
+    },
+    {
+      "key": "execute", "name": "Execute", "wow_id": 20662, "icon": "inv_sword_48",
+      "_doc": "R5 (WarriorExecute, Spells/Scripts/Scripting/ClassScripts/Warrior.cpp:33-51): after the 15 rage cost, 600 (BP 599 + 1) + rage x 10 x 1.5 (DmgMultiplier) through 20647 (physical, DmgClass melee); every rage point is spent on a hit, none on a miss. per_cp counts tenths of rage (ABI 17 RF_RAGE_VANILLA), misc 1000 = no cap. Target below 20 % health. GCD, Battle or Berserker Stance.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 15, "gcd_ms": 1500,
+      "stances": ["battle", "berserker"], "flags": ["REQ_FACING", "MELEE_RANGE", "EXECUTE", "REQ_WEAPON"],
+      "flags2": ["EXECUTE_RAGE"],
+      "effects": [{"type": "SCHOOL_DAMAGE", "target": "ENEMY", "base": [600, 600], "coef": 0.0, "per_cp": 1.5, "misc": 1000, "value": 0}]
+    },
+    {
+      "key": "sunder_armor", "name": "Sunder Armor", "wow_id": 11597, "icon": "ability_warrior_sunder",
+      "_doc": "R5: armor -450 per stack (BP -451 + 1, SPELL_AURA_MOD_RESISTANCE misc 1), 5 stacks, 30 s (DurationIndex 9); 15 rage, GCD, any stance.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 15, "gcd_ms": 1500,
+      "flags": ["REQ_FACING", "MELEE_RANGE", "REQ_WEAPON"],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "sunder_armor_debuff"}]
+    },
+    {
+      "key": "whirlwind", "name": "Whirlwind", "wow_id": 1680, "icon": "ability_whirlwind",
+      "_doc": "Normalized weapon damage on up to 4 enemies in 8 yd (EffectRadiusIndex 14), 25 rage, category 891 cooldown 10 s, GCD, Berserker Stance. No facing.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 25, "cooldown_ms": 10000, "gcd_ms": 1500,
+      "category": 891, "max_targets": 4, "stances": ["berserker"], "flags": ["NO_TARGET", "REQ_WEAPON"],
+      "effects": [{"type": "WEAPON_DAMAGE", "target": "ENEMY_AOE", "radius": 8, "value": 1.0}]
+    },
+    {
+      "key": "pummel", "name": "Pummel", "wow_id": 6554, "icon": "inv_gauntlets_04",
+      "_doc": "R2: 50 damage (BP 49 + 1) + interrupt with a 4 s school lockout (DurationIndex 35, EffectMechanic 26 interrupt: Focused Casting resists it); 10 rage, category 88 cooldown 10 s, on the GCD (StartRecoveryCategory 133), Berserker Stance.",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 10, "cooldown_ms": 10000, "gcd_ms": 1500,
+      "category": 88, "stances": ["berserker"], "flags": ["REQ_FACING", "MELEE_RANGE"],
+      "effects": [
+        {"type": "SCHOOL_DAMAGE", "target": "ENEMY", "base": [50, 50], "coef": 0.0},
+        {"type": "INTERRUPT", "target": "ENEMY", "base": [4000, 4000]}
+      ]
+    },
+    {
+      "key": "intimidating_shout", "name": "Intimidating Shout", "wow_id": 5246, "icon": "ability_golemthunderclap",
+      "_doc": "10 yd (RangeIndex 7). The target cowers (20511: stun aura with Mechanic 5 fear, AuraInterruptFlags damage) for 8 s; others in 8 yd (EffectRadiusIndex 14) flee 8 s (+25 % speed). The script keeps the main target out of the fear effects (Spells/Scripts/Scripting/ClassScripts/Warrior.cpp). DmgClass magic, Mechanic 5 (Unbreakable Will resists it), PreventionType silence; 25 rage, 3 min cooldown, GCD.",
+      "school": "physical", "defense": "magic", "power": "rage", "cost": 25, "cooldown_ms": 180000, "gcd_ms": 1500,
+      "range": [0, 10], "prevention": "silence", "max_targets": 5,
+      "effects": [
+        {"type": "APPLY_AURA", "target": "ENEMY", "aura": "intimidating_shout_cower"},
+        {"type": "APPLY_AURA", "target": "ENEMY_AOE_OTHER", "radius": 8, "aura": "intimidating_shout_fear"}
+      ]
+    },
+    {
+      "key": "berserker_rage", "name": "Berserker Rage", "wow_id": 18499, "icon": "spell_nature_ancestralguardian",
+      "_doc": "Immune fear (5) and knockout (14) for 10 s (AttributesEx 0x8000 removes them); rage from damage taken x 1.3 while it lasts (Player::RewardRage, Entities/Player.cpp:2471-2473). Not usable while feared. 30 s cooldown, GCD, Berserker Stance, PreventionType 0.",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 30000, "gcd_ms": 1500,
+      "stances": ["berserker"], "prevention": "none", "flags": ["NO_TARGET"],
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "berserker_rage_buff"}]
+    },
+    {
+      "key": "bloodrage", "name": "Bloodrage", "wow_id": 2687, "icon": "ability_racial_bloodrage",
+      "_doc": "+10 rage (BP 99 + 1 in rage x 10), then 29131 (+1 rage per second for 10 s); costs 20 % of base health (1689 -> 337); 60 s cooldown, no GCD, PreventionType 0.",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 60000, "gcd_ms": 0,
+      "prevention": "none", "flags": ["NO_TARGET"],
+      "effects": [
+        {"type": "LOSE_HEALTH", "target": "SELF", "base": [337, 337]},
+        {"type": "ENERGIZE", "target": "SELF", "base": [10, 10], "power": "rage"},
+        {"type": "APPLY_AURA", "target": "SELF", "aura": "bloodrage_buff"}
+      ]
+    },
+    {
+      "key": "recklessness", "name": "Recklessness", "wow_id": 1719, "icon": "ability_criticalstrike",
+      "_doc": "+100 % melee crit (aura 52), +20 % damage taken (aura 87 BP 19 + 1, all schools), immune fear (AttributesEx 0x8000 removes it) for 15 s; category 132 cooldown 30 min, GCD, Berserker Stance.",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 1800000, "gcd_ms": 1500,
+      "stances": ["berserker"], "flags": ["NO_TARGET"],
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "recklessness_buff"}]
+    },
+    {
+      "key": "battle_stance", "name": "Battle Stance", "wow_id": 2457, "icon": "ability_warrior_offensivestance",
+      "_doc": "form 17; category 47 cooldown 1 s, no GCD; keeps 25 rage (Tactical Mastery 5/5)",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 1000, "gcd_ms": 0,
+      "prevention": "pacify", "flags": ["NO_TARGET"], "cd_category": "warrior_stance", "cd_category_ms": 1000,
+      "effects": [{"type": "STANCE", "target": "SELF", "stance": "battle", "aura": "battle_stance_aura"}]
+    },
+    {
+      "key": "defensive_stance", "name": "Defensive Stance", "wow_id": 71, "icon": "ability_warrior_defensivestance",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 1000, "gcd_ms": 0,
+      "prevention": "none", "flags": ["NO_TARGET"], "cd_category": "warrior_stance", "cd_category_ms": 1000,
+      "effects": [{"type": "STANCE", "target": "SELF", "stance": "defensive", "aura": "defensive_stance_aura"}]
+    },
+    {
+      "key": "berserker_stance", "name": "Berserker Stance", "wow_id": 2458, "icon": "ability_racial_avatar",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 1000, "gcd_ms": 0,
+      "prevention": "pacify", "flags": ["NO_TARGET"], "cd_category": "warrior_stance", "cd_category_ms": 1000,
+      "effects": [{"type": "STANCE", "target": "SELF", "stance": "berserker", "aura": "berserker_stance_aura"}]
+    },
+    {
+      "key": "blood_fury", "name": "Blood Fury", "wow_id": 20572, "icon": "racial_orc_berserkerstrength",
+      "_doc": "Orc racial (Spells/SpellEffects.cpp:764-773): 23234 +25 % of the current total attack power for 15 s, and 23230 healing taken -50 % for 25 s on self; 2 min cooldown, on the GCD (StartRecoveryCategory 133).",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 120000, "gcd_ms": 1500,
+      "flags": ["NO_TARGET"],
+      "effects": [
+        {"type": "APPLY_AURA", "target": "SELF", "aura": "blood_fury_buff"},
+        {"type": "APPLY_AURA", "target": "SELF", "aura": "blood_fury_debuff"}
+      ]
+    },
+    {
+      "key": "charge_stun_spell", "name": "Charge Stun", "wow_id": 7922, "icon": "spell_frost_stun",
+      "_doc": "stun 1 s (DurationIndex 36), Mechanic 12, DmgClass magic: a magic hit roll with the resist chance (Unbreakable Will 15 %)",
+      "school": "physical", "defense": "magic", "power": "none", "cost": 0, "gcd_ms": 0,
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "charge_stun"}]
+    },
+    {
+      "key": "intercept_stun_spell", "name": "Intercept Stun", "wow_id": 20615, "icon": "spell_frost_stun",
+      "_doc": "stun 3 s (DurationIndex 27) + 65 damage (BP 64 + 1, no AP), Mechanic 12, DmgClass magic",
+      "school": "physical", "defense": "magic", "power": "none", "cost": 0, "gcd_ms": 0,
+      "effects": [
+        {"type": "APPLY_AURA", "target": "ENEMY", "aura": "intercept_stun"},
+        {"type": "SCHOOL_DAMAGE", "target": "ENEMY", "base": [65, 65], "coef": 0.0}
+      ]
+    }
+  ],
+  "auras": [
+    {
+      "key": "charge_stun", "name": "Charge Stun", "wow_id": 7922, "icon": "spell_frost_stun",
+      "_doc": "DR CONTROL_STUN (a stun from a spell effect, shared with Intercept; Spells/SpellMgr.cpp:2637-2711) = sim CTRL_STUN",
+      "duration_ms": 1000, "dmg_class": "magic", "mechanic": ["STUN"], "flags": ["DEBUFF"], "dr": "CTRL_STUN",
+      "dispel": "none", "effects": [{"type": "STUN"}]
+    },
+    {
+      "key": "intercept_stun", "name": "Intercept Stun", "wow_id": 20615, "icon": "spell_frost_stun",
+      "duration_ms": 3000, "dmg_class": "magic", "mechanic": ["STUN"], "flags": ["DEBUFF"], "dr": "CTRL_STUN",
+      "dispel": "none", "effects": [{"type": "STUN"}]
+    },
+    {
+      "key": "mortal_strike_debuff", "name": "Mortal Strike", "wow_id": 21553, "icon": "ability_warrior_savageblow",
+      "_doc": "SPELL_AURA_MOD_HEALING_PCT -50: only the strongest negative counts (Entities/Unit.cpp:7353-7366)",
+      "duration_ms": 10000, "dmg_class": "melee", "flags": ["DEBUFF"],
+      "effects": [{"type": "MOD_HEAL_TAKEN_PCT", "value": -50}]
+    },
+    {
+      "key": "rend_bleed", "name": "Rend", "wow_id": 11574, "icon": "ability_gouge",
+      "_doc": "7 ticks of 21 (total 147, coef 0); Improved Rend x 1.35 through the spell's dmg_mult",
+      "duration_ms": 21000, "period_ms": 3000, "dmg_class": "melee", "mechanic": ["BLEED"],
+      "flags": ["DEBUFF", "BLEED"], "effects": [{"type": "PERIODIC_DAMAGE", "value": 147, "coef": 0.0}]
+    },
+    {
+      "key": "deep_wounds_bleed", "name": "Deep Wound", "wow_id": 12721, "icon": "ability_backstab",
+      "_doc": "12 s (DurationIndex 29), 3 s period (4 ticks); the proc sets int(avg weapon damage x 0.6) / 6 per tick (UnitAuraProcHandler.cpp:1334-1360): 40 % of the average weapon damage in all. A refresh replaces it.",
+      "duration_ms": 12000, "period_ms": 3000, "dmg_class": "none", "mechanic": ["BLEED"],
+      "flags": ["DEBUFF", "BLEED", "IGNORE_DMG_MODS"], "effects": [{"type": "PERIODIC_DAMAGE", "value": 0}]
+    },
+    {
+      "key": "hamstring_snare", "name": "Hamstring", "wow_id": 7373, "icon": "ability_shockwave",
+      "duration_ms": 15000, "dmg_class": "melee", "mechanic": ["SNARE"], "flags": ["DEBUFF"],
+      "effects": [{"type": "MOD_SPEED_PCT", "value": -50}]
+    },
+    {
+      "key": "improved_hamstring_root", "name": "Improved Hamstring", "wow_id": 23694, "icon": "ability_shockwave",
+      "_doc": "root 5 s (DurationIndex 28), Mechanic 7, DmgClass none (never misses); DR TRIGGER_ROOT = sim RAND_ROOT",
+      "duration_ms": 5000, "dmg_class": "none", "mechanic": ["ROOT"], "flags": ["DEBUFF"], "dr": "RAND_ROOT",
+      "effects": [{"type": "ROOT"}]
+    },
+    {
+      "key": "piercing_howl_snare", "name": "Piercing Howl", "wow_id": 12323, "icon": "spell_shadow_deathscream",
+      "duration_ms": 6000, "dmg_class": "magic", "mechanic": ["SNARE"], "flags": ["DEBUFF"], "dispel": "none",
+      "effects": [{"type": "MOD_SPEED_PCT", "value": -50}]
+    },
+    {
+      "key": "sunder_armor_debuff", "name": "Sunder Armor", "wow_id": 11597, "icon": "ability_warrior_sunder",
+      "duration_ms": 30000, "max_stacks": 5, "dmg_class": "melee", "flags": ["DEBUFF", "STACK_SCALES"],
+      "dispel": "none", "effects": [{"type": "MOD_ARMOR_FLAT", "value": -450}]
+    },
+    {
+      "key": "overpower_window_dodge", "name": "Overpower (dodge)", "wow_id": 11585, "icon": "ability_meleedamage",
+      "_doc": "the combo point on the dodging target: 4 s (REACTIVE_TIMER_START, Entities/Unit.h:986), spent by Overpower",
+      "duration_ms": 4000, "charges": 1, "effects": [{"type": "ENABLE_SPELL", "spell": "overpower"}]
+    },
+    {
+      "key": "intimidating_shout_cower", "name": "Intimidating Shout", "wow_id": 20511, "icon": "ability_golemthunderclap",
+      "_doc": "SPELL_AURA_MOD_STUN with Mechanic 5 (fear): any damage removes it (AuraInterruptFlags 2); DR FEAR",
+      "duration_ms": 8000, "dmg_class": "none", "mechanic": ["FEAR"], "flags": ["DEBUFF", "BREAK_ON_DAMAGE"],
+      "dr": "FEAR", "dispel": "none", "effects": [{"type": "STUN"}]
+    },
+    {
+      "key": "intimidating_shout_fear", "name": "Intimidating Shout", "wow_id": 5246, "icon": "ability_golemthunderclap",
+      "_doc": "fear 8 s, +25 % speed; breaks by chance on damage (damage / 1350 at 60, UnitAuraProcHandler.cpp:1727-1740; ProcFlags 664232)",
+      "duration_ms": 8000, "school": "physical", "dmg_class": "magic", "mechanic": ["FEAR"], "flags": ["DEBUFF"],
+      "dr": "FEAR", "dispel": "none", "break_chance_div": 1350,
+      "effects": [{"type": "FEAR"}, {"type": "MOD_SPEED_PCT", "value": 25}]
+    },
+    {
+      "key": "berserker_rage_buff", "name": "Berserker Rage", "wow_id": 18499, "icon": "spell_nature_ancestralguardian",
+      "duration_ms": 10000, "flags": ["PURGE_ON_APPLY"],
+      "effects": [
+        {"type": "MECHANIC_IMMUNITY", "misc_mechanics": ["FEAR", "KNOCKOUT"]},
+        {"type": "MOD_RAGE_TAKEN_PCT", "value": 30}
+      ]
+    },
+    {
+      "key": "bloodrage_buff", "name": "Bloodrage", "wow_id": 29131, "icon": "ability_racial_bloodrage",
+      "_doc": "SPELL_AURA_PERIODIC_ENERGIZE 10 (rage x 10) per 1 s for 10 s",
+      "duration_ms": 10000, "period_ms": 1000,
+      "effects": [{"type": "PERIODIC_ENERGIZE", "value": 1, "power": "rage"}]
+    },
+    {
+      "key": "recklessness_buff", "name": "Recklessness", "wow_id": 1719, "icon": "ability_criticalstrike",
+      "duration_ms": 15000, "flags": ["PURGE_ON_APPLY"],
+      "effects": [
+        {"type": "MOD_MELEE_CRIT_PCT", "value": 100},
+        {"type": "MOD_DMG_TAKEN_ALL_PCT", "value": 20},
+        {"type": "MECHANIC_IMMUNITY", "misc_mechanics": ["FEAR"]}
+      ]
+    },
+    {
+      "key": "battle_stance_aura", "name": "Battle Stance", "wow_id": 21156, "flags": ["HIDDEN"],
+      "_doc": "21156 only changes threat",
+      "effects": [{"type": "STANCE", "stance": "battle"}]
+    },
+    {
+      "key": "defensive_stance_aura", "name": "Defensive Stance", "wow_id": 7376, "flags": ["HIDDEN"],
+      "_doc": "7376: damage taken -10 % (aura 87 BP -11 + 1, misc 127), damage done -10 % (aura 79 BP -11 + 1, misc 127)",
+      "effects": [
+        {"type": "STANCE", "stance": "defensive"},
+        {"type": "MOD_DMG_TAKEN_ALL_PCT", "value": -10},
+        {"type": "MOD_DMG_DONE_PCT", "value": -10}
+      ]
+    },
+    {
+      "key": "berserker_stance_aura", "name": "Berserker Stance", "wow_id": 7381, "flags": ["HIDDEN"],
+      "_doc": "7381: +3 % crit (aura 52 BP 2 + 1), damage taken +10 % (aura 87 BP 9 + 1, misc 127)",
+      "effects": [
+        {"type": "STANCE", "stance": "berserker"},
+        {"type": "MOD_MELEE_CRIT_PCT", "value": 3},
+        {"type": "MOD_DMG_TAKEN_ALL_PCT", "value": 10}
+      ]
+    },
+    {
+      "key": "blood_fury_buff", "name": "Blood Fury", "wow_id": 23234, "icon": "racial_orc_berserkerstrength",
+      "_doc": "+int(25 x total AP / 100) for 15 s (DurationIndex 8). coef reads the sheet attack power (Battle Shout included) at the cast.",
+      "duration_ms": 15000, "effects": [{"type": "MOD_ATTACK_POWER", "value": 0, "coef": 0.25}]
+    },
+    {
+      "key": "blood_fury_debuff", "name": "Blood Fury", "wow_id": 23230, "icon": "racial_orc_berserkerstrength",
+      "_doc": "SPELL_AURA_MOD_HEALING_PCT -50 (BP -51 + 1) for 25 s (DurationIndex 63)",
+      "duration_ms": 25000, "flags": ["DEBUFF"], "dispel": "none",
+      "effects": [{"type": "MOD_HEAL_TAKEN_PCT", "value": -50}]
+    },
+    {
+      "key": "enrage_buff", "name": "Enrage", "wow_id": 14204, "icon": "spell_shadow_unholyfrenzy",
+      "_doc": "5/5: SPELL_AURA_MOD_DAMAGE_PERCENT_DONE +25 % physical (BP 24 + 1, misc 1), 12 s (DurationIndex 29), 12 charges spent by every melee swing or ability, hit or miss (spell_proc_event 12880 procEx 0x10000 TRIGGER_ON_NO_DAMAGE; SpellAuras.cpp:766-786)",
+      "duration_ms": 12000, "charges": 12, "flags": ["CHARGE_ON_MELEE_DONE"],
+      "effects": [{"type": "MOD_DMG_DONE_PCT", "value": 25}]
+    },
+    {
+      "key": "blood_craze_hot", "name": "Blood Craze", "wow_id": 16491, "icon": "spell_shadow_summonimp",
+      "_doc": "3/3: SPELL_AURA_OBS_MOD_HEALTH 1 % of max health per 2 s (EffectAmplitude 2000) for 6 s (DurationIndex 32)",
+      "duration_ms": 6000, "period_ms": 2000,
+      "effects": [{"type": "PERIODIC_HEAL_PCT", "value": 1}]
+    },
+    {
+      "key": "talent_deep_wounds", "name": "Deep Wounds (talent)", "wow_id": 12867, "flags": ["HIDDEN"],
+      "effects": [{"type": "PROC", "proc": "deep_wounds"}]
+    },
+    {
+      "key": "talent_overpower_dodge", "name": "Overpower on dodge", "wow_id": 11585, "flags": ["HIDDEN"],
+      "effects": [{"type": "PROC", "proc": "overpower_dodge"}]
+    },
+    {
+      "key": "talent_improved_hamstring", "name": "Improved Hamstring (talent)", "wow_id": 23695, "flags": ["HIDDEN"],
+      "effects": [{"type": "PROC", "proc": "improved_hamstring"}]
+    },
+    {
+      "key": "talent_enrage", "name": "Enrage (talent)", "wow_id": 13048, "flags": ["HIDDEN"],
+      "effects": [{"type": "PROC", "proc": "enrage"}]
+    },
+    {
+      "key": "talent_blood_craze", "name": "Blood Craze (talent)", "wow_id": 16492, "flags": ["HIDDEN"],
+      "effects": [{"type": "PROC", "proc": "blood_craze"}]
+    },
+    {
+      "key": "talent_anger_management", "name": "Anger Management", "wow_id": 12296, "flags": ["HIDDEN"],
+      "_doc": "SPELL_AURA_PERIODIC_ENERGIZE: m_amount 15 x 3 / 5 = 9 (rage x 10) per 3 s, in combat only (SpellAuras.cpp:3687-3700, 5053-5057); a hidden energize aura ticks only in combat",
+      "duration_ms": 0, "period_ms": 3000,
+      "effects": [{"type": "PERIODIC_ENERGIZE", "value": 0.9, "power": "rage"}]
+    },
+    {
+      "key": "racial_hardiness", "name": "Hardiness", "wow_id": 20573, "flags": ["HIDDEN"],
+      "_doc": "Orc racial: SPELL_AURA_MOD_MECHANIC_RESISTANCE (117) +25 % (BP 24 + 1) stun (12)",
+      "effects": [{"type": "MECHANIC_RESIST_PCT", "value": 25, "misc_mechanics": ["STUN"]}]
+    }
+  ],
+  "procs": [
+    {
+      "key": "deep_wounds", "_doc": "12867: ProcFlags 69972 (melee swings and abilities dealt), spell_proc_event 12834 procEx 2 (crit); 60 % of the average weapon damage over 6 ticks, 4 of them run (value 40 = the total %)",
+      "events": ["WHITE", "YELLOW"], "require": ["DEAL_CRIT"], "chance": 100, "action": "SCRIPT",
+      "script": "DEEP_WOUNDS", "aura": "deep_wounds_bleed", "value": 40
+    },
+    {
+      "key": "overpower_dodge", "_doc": "UnitAuraProcHandler.cpp:335-340: a warrior's attack the target dodged gives the combo point for 4 s",
+      "events": ["DODGED"], "chance": 100, "action": "APPLY_AURA_SELF", "aura": "overpower_window_dodge"
+    },
+    {
+      "key": "improved_hamstring", "_doc": "23695: ProcChance 15, spell_proc_event 12289 family mask 0x2 (Hamstring)",
+      "events": ["DEAL_HIT"], "spells": ["hamstring"], "chance": 15, "action": "APPLY_AURA_TARGET",
+      "aura": "improved_hamstring_root"
+    },
+    {
+      "key": "enrage", "_doc": "13048: ProcFlags 139944 (melee, ranged and spell hits taken), spell_proc_event 12317 procEx 2 (crit taken) -> 14204",
+      "events": ["TAKE_DAMAGE"], "require": ["TAKEN_CRIT"], "chance": 100, "action": "APPLY_AURA_SELF",
+      "aura": "enrage_buff"
+    },
+    {
+      "key": "blood_craze", "_doc": "16492: ProcFlags 139944, spell_proc_event 16487 procEx 2 (crit taken) -> 16491",
+      "events": ["TAKE_DAMAGE"], "require": ["TAKEN_CRIT"], "chance": 100, "action": "APPLY_AURA_SELF",
+      "aura": "blood_craze_hot"
+    }
+  ],
+  "talents": [
+    {"name": "Deflection", "rank": "2/5", "mods": [], "_doc": "loadout talent_stats parry 2"},
+    {"name": "Improved Rend", "rank": "3/3", "_doc": "12659: Rend +35 %",
+     "mods": [{"spell": "rend", "field": "dmg_mult", "mul": 1.35}]},
+    {"name": "Tactical Mastery", "rank": "5/5", "mods": [], "_doc": "loadout stance_rage_keep 25 (script 835: 250 rage x 10, SpellAuras.cpp:1946-1971)"},
+    {"name": "Improved Overpower", "rank": "2/2", "_doc": "12963: SPELLMOD_CRITICAL_CHANCE +50",
+     "mods": [{"spell": "overpower", "field": "crit_bonus", "add": 50}]},
+    {"name": "Anger Management", "rank": "1/1", "mods": [], "_doc": "passive talent_anger_management"},
+    {"name": "Deep Wounds", "rank": "3/3", "mods": []},
+    {"name": "Two-Handed Weapon Specialization", "rank": "3/5", "_doc": "12712: +3 % physical damage with a 2H weapon",
+     "mods": [{"class_stat": "phys_dmg_mult", "mul": 1.03}]},
+    {"name": "Impale", "rank": "2/2", "_doc": "16494: SPELLMOD_CRIT_DAMAGE_BONUS +20 % on the bonus part (Unit.cpp:3609-3648) of the warrior's abilities",
+     "mods": [{"spells": ["mortal_strike", "overpower", "heroic_strike", "slam", "execute", "whirlwind", "hamstring", "pummel"],
+               "field": "crit_dmg_bonus_pct", "add": 20}]},
+    {"name": "Axe Specialization", "rank": "5/5", "mods": [], "_doc": "loadout talent_stats melee_crit 5 (+5 % crit with axes)"},
+    {"name": "Sweeping Strikes", "rank": "1/1", "mods": []},
+    {"name": "Improved Hamstring", "rank": "3/3", "mods": []},
+    {"name": "Mortal Strike", "rank": "1/1", "mods": []},
+    {"name": "Booming Voice", "rank": "5/5", "mods": [], "_doc": "Battle Shout lasts 3 min (folded buff)"},
+    {"name": "Cruelty", "rank": "5/5", "mods": [], "_doc": "loadout talent_stats melee_crit 5"},
+    {"name": "Piercing Howl", "rank": "1/1", "mods": []},
+    {"name": "Blood Craze", "rank": "3/3", "mods": []},
+    {"name": "Improved Battle Shout", "rank": "1/5", "mods": [], "_doc": "Battle Shout 193 x 1.05 = 202 AP (folded buff)"},
+    {"name": "Enrage", "rank": "5/5", "mods": []},
+    {"name": "Gloves 22868 (22778)", "rank": "item", "mods": [{"spell": "hamstring", "field": "cost", "add": -3}]},
+    {"name": "Rank 10 set 4 pc", "rank": "set", "_doc": "Intercept cooldown -5 s (ItemSet 537, med confidence: spec 2.4)",
+     "mods": [{"spell": "intercept", "field": "cooldown_ms", "add": -5000}]}
+  ],
+  "loadout": {
+    "race": "orc",
+    "_doc": "spec 2.5: base stats player_levelstats / player_classlevelstats (level 60 Orc warrior); gear item_template totals (Rank 10 set 537 + blues of spec 2.4)",
+    "base": {"hp": 1689, "mana": 0, "str": 123, "agi": 77, "sta": 112, "int": 27, "spi": 48},
+    "items": [
+      {"name": "Rank 10 set + pre-raid blues (spec 2.4), 2 pc +40 AP, 6 pc +20 Stamina",
+       "stats": {"strength": 119, "agility": 27, "stamina": 184, "attack_power": 184, "crit_pct": 11, "hit_pct": 3,
+                 "armor": 4043}}
+    ],
+    "buffs": [{"name": "Battle Shout R6 (Improved Battle Shout 1/5)", "attack_power": 202}],
+    "talent_stats": {"melee_crit": 10, "parry": 2},
+    "weapon": {"min": 153, "max": 256, "speed": 3.8, "type": "2h", "kind": "axe"},
+    "weapon_skill": 305,
+    "stance_rage_keep": 25,
+    "start_rage": 0
+  }
+}

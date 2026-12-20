@@ -5,8 +5,9 @@ Async rollout/update (rollout=async). Pseudocode, one iteration `it` (update `it
 
     prologue: collect rollout 1 with theta_0
     for it in 1, 2, ...:
-        start update(it) on rollout it            # worker thread, side CUDA stream: theta_{it-1} -> theta_it
-        collect rollout it+1 with actor weights    # main thread: env threads + small forward passes
+        start update(it) on rollout it            # worker thread, lowest-priority stream: theta_{it-1} -> theta_it
+        collect rollout it+1 with actor weights    # main thread, highest-priority stream: env threads + small
+                                                   # forward passes that must not queue behind the update
         join update(it)
         actor <- theta_it                          # used for rollout it+2: the policy lag is one iteration
         eval / record / checkpoint with theta_it
@@ -18,6 +19,7 @@ clip fraction), not as a bias. Decision record: .agents/notes/implemented/archit
 from __future__ import annotations
 
 import time
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -83,12 +85,17 @@ class Updater:
     overlapping the caller's next rollout. The update function returns plain Python values (no CUDA tensors cross
     the stream boundary)."""
 
-    def __init__(self, mode: str, dev: torch.device):
+    def __init__(self, mode: str, dev: torch.device, rollout_priority: bool = True):
         if mode not in ("sync", "async"):
             raise ValueError(f"rollout.mode must be sync or async, got {mode!r}")
         self.mode, self.dev = mode, dev
         self.cuda = dev.type == "cuda"
-        self.stream = torch.cuda.Stream(dev) if (mode == "async" and self.cuda) else None
+        on = mode == "async" and self.cuda
+        self.stream = torch.cuda.Stream(dev, priority=0) if on else None   # the update: the lowest priority
+        # the overlapped rollout's small forward kernels: the highest priority, so they do not queue behind the
+        # update's large ones (the rollout is latency bound: one forward pass per decision)
+        lo, hi = torch.cuda.Stream.priority_range() if on else (0, 0)
+        self.roll_stream = torch.cuda.Stream(dev, priority=hi) if (on and rollout_priority) else None
         self.pool = ThreadPoolExecutor(1, thread_name_prefix="ppo-update") if mode == "async" else None
         self.fut = None
         self.result = None
@@ -108,6 +115,15 @@ class Updater:
             if self.cuda:
                 torch.cuda.synchronize(self.dev)
         return out, time.perf_counter() - t0
+
+    def rollout(self):
+        """Context for a rollout that overlaps an update: the high-priority stream (after the current stream's
+        work, such as the actor weight copy), or no change."""
+        import contextlib
+        if self.roll_stream is None:
+            return contextlib.nullcontext()
+        self.roll_stream.wait_stream(torch.cuda.current_stream(self.dev))
+        return torch.cuda.stream(self.roll_stream)
 
     def start(self, fn, *args, **kw):
         if self.fut is not None or self.result is not None:
@@ -156,6 +172,7 @@ class ReviewHook:
         self.owned: set[int] = set()
         self.ordinal: dict[int, int] = {}      # submitted iteration -> its index among this process's submissions
         self.n_submitted = 0
+        self.videos_missing = 0
         self.video_every = int(rcfg.video_every)
         if self.video_every < 1:
             raise ValueError(f"review.video_every must be >= 1, got {self.video_every}")
@@ -199,8 +216,14 @@ class ReviewHook:
         for r in results:
             row = {"review/it": int(r.it), **{f"review/{r.name}/{k}": float(v) for k, v in r.flags.items()}}
             if self.ordinal.get(int(r.it), 0) % self.video_every == 0:
-                row[f"review/{r.name}/video"] = wandb.Video(str(r.video_path), caption=r.caption or None,
-                                                            format="mp4")
+                if Path(r.video_path).is_file():
+                    row[f"review/{r.name}/video"] = wandb.Video(str(r.video_path), caption=r.caption or None,
+                                                                format="mp4")
+                else:   # the worker pruned it (max_videos_kept) before this poll: the flags still count
+                    self.videos_missing += 1
+                    row["review/videos_missing"] = self.videos_missing
+                    warnings.warn(f"review: {r.video_path} was pruned before it reached wandb; raise "
+                                  f"review.max_videos_kept above the videos of one record step", stacklevel=2)
             out.append(row)
         return out
 
@@ -236,6 +259,7 @@ def drive(updater: Updater, bufs: list, actor, learner, collect, update, batch: 
     if not keep_going(it, total):
         return
     collect(bufs[0], actor)            # prologue: the first rollout, nothing to overlap with yet
+    # (collect ends with a host sync of its stream, so the update and the default stream see its buffers)
     total += batch
     cur, first = 0, True
     while True:
@@ -244,7 +268,8 @@ def drive(updater: Updater, bufs: list, actor, learner, collect, update, batch: 
         updater.start(update, bufs[cur], *args)
         more = keep_going(it, total)
         if more:
-            collect(bufs[1 - cur], actor)
+            with updater.rollout():
+                collect(bufs[1 - cur], actor)
             total += batch
         stats, t_upd, t_wait = updater.join()
         actor.load_state_dict(learner.state_dict())

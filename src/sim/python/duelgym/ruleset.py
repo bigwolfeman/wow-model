@@ -40,6 +40,14 @@ Named values in the data (ABI 5):
   the caster); class "healer": true and "vs_healer": {"from": <passive>, "to": <aura>} (the passive swapped against an
   enemy team with a healer, decided at reset: the rogue's Wound Poison); effect target "ENEMY_AOE_OTHER" (an area
   effect that skips the explicit target).
+  ABI 17 (vanilla 1.12.1 rules, docs/research/vanilla1121-shadow-arms-spec.md): globals "rule_flags": ["MELEE_SKILL",
+  ...] (RF_* names) and the server grid (server_tick_ms, map_update_ms, session_latency_ms, input_delay_ms); spell
+  "stances_not" (forms it cannot be cast in: Shadowform) and "binary" (true / false overrides the IsBinarySpell rule,
+  which is computed when RF_SPELL_RESIST is on); aura "break_chance_div" (fear: break chance = damage / div); aura
+  effects MECHANIC_RESIST_PCT ("misc_mechanics"), HEAL_CASTER_ON_DMG / MOD_SCHOOL_DMG_DONE_PCT / MOD_DMG_DONE_FLAT
+  ("schools"), LEECH_PCT, MOD_ARMOR_FLAT; the class sheet's weapon_skill, defense_skill, resist, spell_hit_school and
+  spell_power_school come from stats.compute_stats (the vanilla branch). compile_ruleset(globals_override={...}) changes
+  globals for one compile (the trainer's knobs: latency, server grid).
 """
 from __future__ import annotations
 
@@ -58,7 +66,7 @@ RULES_DIR = REPO / "data" / "rules"
 SCHOOLS = {"physical": 0, "holy": 1, "fire": 2, "nature": 3, "frost": 4, "shadow": 5, "arcane": 6}
 POWERS = {"mana": 0, "rage": 1, "energy": 3, "none": 15}
 DEFENSES = {"magic": 0, "melee": 1, "none": 2}
-STANCES = {"battle": 0, "defensive": 1, "berserker": 2}
+STANCES = {"battle": 0, "defensive": 1, "berserker": 2, "shadowform": 3}   # ABI 17: Shadowform (form 28)
 DISPELS = {"none": 0, "magic": 1, "curse": 2, "disease": 3, "poison": 4, "enrage": 9}
 DMG_CLASSES = {"none": 0, "magic": 1, "melee": 2, "ranged": 3}   # Spell.dbc DmgClass (ABI 11)
 WEAPONS = {"none": 0, "dagger": 1, "sword": 2, "axe": 3, "mace": 4, "fist": 5, "polearm": 6, "staff": 7}
@@ -157,7 +165,8 @@ SPELL_DEFAULTS = dict(cooldown_ms=0, cast_ms=0, gcd_ms=1500, range=[0, 0], speed
                       school="physical", power="none", effects=[], stances=[], cd_groups=[], cd_category=None,
                       cd_category_ms=0, flags2=[], prevention=None, excl_aura=None, req_aura=None, schools=None,
                       target="enemy", excl_target_aura=None, range_enemy=0.0, pushback_red_pct=0.0, tgt_aura=None,
-                      tgt_aura_own=False, tgt_aura_crit=0.0, tgt_aura_dmg_pct=0.0, max_targets=0)
+                      tgt_aura_own=False, tgt_aura_crit=0.0, tgt_aura_dmg_pct=0.0, max_targets=0, stances_not=[],
+                      binary=None)
 # Spell.dbc PreventionType: what silence (and school lockouts) or pacify block. Default: silence for
 # non-physical spells, pacify for physical abilities; "prevention": "none" for e.g. the PvP trinket.
 PREVENTIONS = {"none": [], "silence": ["PREV_SILENCE"], "pacify": ["PREV_PACIFY"]}
@@ -167,7 +176,7 @@ PREVENTIONS = {"none": [], "silence": ["PREV_SILENCE"], "pacify": ["PREV_PACIFY"
 TARGET_SIDES = {"enemy": [], "friendly": ["FRIENDLY"], "any": ["ANY_TARGET"]}
 AURA_DEFAULTS = dict(duration_ms=0, period_ms=0, max_stacks=1, charges=0, dr=None, mechanic=[], flags=[],
                      school="physical", pvp_cap_ms=0, effects=[], break_threshold=0.0, dispel="none", absorb_prio=0,
-                     dmg_class="none", dispel_resist=0)
+                     dmg_class="none", dispel_resist=0, break_chance_div=0.0)
 # globals that are compiled from names rather than copied
 _GLOBAL_REFS = {"orb_aura"}
 
@@ -190,10 +199,46 @@ def load_rule_set(name: str = "wotlk335") -> dict:
     return rs
 
 
-def compile_ruleset(name: str = "wotlk335", data: dict | None = None):
-    """Returns (core.Ruleset, Manifest, report_rows)."""
+# IsBinarySpell (Spells/SpellMgr.h:696-750): effects that never count (dummy, trigger)
+_BINARY_SKIP = {"TRIGGER_SPELL", "DUMMY", "SCRIPT"}
+_DIRECT_DAMAGE = {"SCHOOL_DAMAGE", "WEAPON_DAMAGE"}
+_DOT_AURAS = {"PERIODIC_DAMAGE", "LEECH_PCT"}
+
+
+def _is_binary(s: dict, aura_of) -> bool:
+    """Pre-WotLK IsBinarySpell (SpellMgr.h:696-750): binary when every counted effect is a non-damage effect, or an
+    aura, or every damage effect is a DoT, or a non-damage effect lands on the target of a direct damage effect
+    (Frostbolt). Effects at the caster do not count against an enemy spell."""
+    valid = [ef for ef in s["effects"] if ef["type"] not in _BINARY_SKIP and ef.get("target", "ENEMY") != "SELF"]
+    if not valid:
+        return False
+
+    def is_dot(ef):
+        if ef["type"] != "APPLY_AURA" or not ef.get("aura"):
+            return False
+        return any(ae["type"] in _DOT_AURAS for ae in aura_of(ef["aura"])["effects"])
+    aura = [ef["type"] == "APPLY_AURA" for ef in valid]
+    dmg = [ef["type"] in _DIRECT_DAMAGE or is_dot(ef) for ef in valid]
+    if not any(dmg) or all(aura):
+        return True
+    direct = [ef for ef, d in zip(valid, dmg) if d and ef["type"] in _DIRECT_DAMAGE]
+    if not direct:
+        return True   # every damage effect is a DoT
+    nondmg_targets = {ef.get("target", "ENEMY") for ef, d in zip(valid, dmg) if not d}
+    return any(ef.get("target", "ENEMY") in nondmg_targets for ef in direct)
+
+
+def compile_ruleset(name: str = "wotlk335", data: dict | None = None, globals_override: dict | None = None):
+    """Returns (core.Ruleset, Manifest, report_rows). globals_override replaces globals by name for this compile
+    (ABI 17: the trainer's latency / server-grid knobs); unknown names raise."""
     E = core.enums()
     data = data or load_rule_set(name)
+    if globals_override:
+        known = {f for f, _ in core.GLOBAL_FIELDS} | set(data["_globals"])
+        bad = sorted(set(globals_override) - known)
+        if bad:
+            raise KeyError(f"globals_override: unknown globals {bad}")
+        data = {**data, "_globals": {**data["_globals"], **copy.deepcopy(globals_override)}}
     classes = data["_classes"]
     sources = ([data["_common"]] if data.get("_common") else []) + classes
 
@@ -289,12 +334,15 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None):
             setattr(R.g, fname, ref(aidx, "common", key, "aura") if key else -1)
             continue
         v = g.get(fname, 0)
+        if fname == "rule_flags" and isinstance(v, list):   # ABI 17: names of RF_* switches
+            v = _flags(v, "RF", E)
         if fname == "dr_mult":
             for i in range(4):
                 R.g.dr_mult[i] = float(v[i])
         else:
             setattr(R.g, fname, v)
 
+    rule_flags = int(R.g.rule_flags)
     man = Manifest()
     report = []
     for i, s in enumerate(spells):
@@ -321,7 +369,13 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None):
         prev = s["prevention"] or ("pacify" if s["school"] == "physical" else "silence")
         if s["target"] not in TARGET_SIDES:
             raise ValueError(f"spell {s['_gkey']}: target must be one of {sorted(TARGET_SIDES)}")
-        sd.flags2 = _flags(list(s["flags2"]) + PREVENTIONS[prev] + TARGET_SIDES[s["target"]], "SF2", E)
+        flags2 = list(s["flags2"]) + PREVENTIONS[prev] + TARGET_SIDES[s["target"]]
+        if rule_flags & E["RF_SPELL_RESIST"]:   # ABI 17: binary spells (only computed under the vanilla resist rule)
+            binary = s["binary"] if s["binary"] is not None else (
+                "HOSTILE" in flags and _is_binary(s, lambda key, ck=ck: auras[ref(aidx, ck, key, "aura")]))
+            if binary and "BINARY" not in flags2:
+                flags2.append("BINARY")
+        sd.flags2 = _flags(flags2, "SF2", E)
         sd.crit_bonus = float(s["crit_bonus"])
         sd.dmg_mult = float(s["dmg_mult"])
         sd.speed = float(s["speed"])
@@ -339,6 +393,7 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None):
         sd.max_targets = int(s["max_targets"])   # ABI 11
         sd.school_mask = sum(1 << SCHOOLS[n] for n in s["schools"]) if s["schools"] else 0   # lockouts
         sd.stance_mask = sum(1 << STANCES[n] for n in s["stances"])
+        sd.stance_not_mask = sum(1 << STANCES[n] for n in s["stances_not"])   # ABI 17
         sd.cd_groups = group_bits(s["cd_groups"])
         cat = s["cd_category"]
         if cat:
@@ -413,6 +468,7 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None):
         ad.absorb_prio = int(a["absorb_prio"])   # ABI 10
         ad.dmg_class = DMG_CLASSES[a["dmg_class"]]   # ABI 11
         ad.dispel_resist = int(round(a["dispel_resist"]))
+        ad.break_chance_div = float(a["break_chance_div"])   # ABI 17
         ad.owner_class = class_idx.get(ck, -1)
         if len(a["effects"]) > core.MAX_EFFECTS:
             raise ValueError(f"aura {a['_gkey']}: too many effects")
@@ -432,13 +488,14 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None):
                 misc = ref(sidx, ck, ef["spell"], "spell")
             elif t == "MOD_DMG_TAKEN_PCT":
                 misc = 1 << SCHOOLS[ef.get("school", "physical")]
-            elif t in ("ABSORB", "IMMUNE_DAMAGE", "IMMUNE_SPELLS", "SPELL_RESIST_PCT", "MOD_DMG_TAKEN_ALL_PCT"):
+            elif t in ("ABSORB", "IMMUNE_DAMAGE", "IMMUNE_SPELLS", "SPELL_RESIST_PCT", "MOD_DMG_TAKEN_ALL_PCT",
+                       "HEAL_CASTER_ON_DMG", "MOD_SCHOOL_DMG_DONE_PCT", "MOD_DMG_DONE_FLAT"):   # ABI 17: the last three
                 misc = _school_mask(ef.get("schools"))
             elif t == "PERIODIC_DAMAGE" and "script" in ef:
                 misc = E["SCR_" + ef["script"]]
             elif t == "PERIODIC_ENERGIZE":
                 misc = POWERS[ef.get("power", "rage")]
-            elif t in ("MECHANIC_IMMUNITY", "MECHANIC_DURATION_PCT"):
+            elif t in ("MECHANIC_IMMUNITY", "MECHANIC_DURATION_PCT", "MECHANIC_RESIST_PCT"):
                 misc = _flags(ef.get("misc_mechanics"), "MECH", E)
             elif t == "MOD_DMG_VS_LOW_HP_PCT":
                 misc = int(ef.get("below_hp_pct", 35))
@@ -505,6 +562,13 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None):
         k.vs_healer_from = ref(aidx, ck, vh.get("from"), "aura")
         k.vs_healer_to = ref(aidx, ck, vh.get("to"), "aura")
         k.dodge_red_pct = float(st.get("dodge_red_pct", 0.0))
+        # ABI 17 (vanilla sheet; 0 under the 3.3.5a sheet)
+        k.weapon_skill = float(st.get("weapon_skill", 0.0))
+        k.defense_skill = float(st.get("defense_skill", 0.0))
+        for arr in ("resist", "spell_hit_school", "spell_power_school"):
+            vals = st.get(arr, {})
+            for sname, sv in vals.items():
+                getattr(k, arr)[SCHOOLS[sname]] = float(sv)
         man.classes.append({"key": ck, "class": cd["class"], "name": cd.get("name", ck), "icon": cd.get("icon", ""),
                             "race": cd.get("loadout", {}).get("race", ""),
                             "slots": slots,

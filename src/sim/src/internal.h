@@ -11,6 +11,7 @@ static const int32_t FAR_MS = 1 << 29;   /* "long ago" for combat / five-second-
     MECH_DISORIENT | MECH_SAPPED | MECH_KNOCKOUT | MECH_HORROR | MECH_SLEEP | MECH_CHARM | MECH_FREEZE)
 
 #define DUEL_QUEUE_MAX 8     /* pending requests per unit (one per spell category) */
+#define DUEL_PEND_MAX 8      /* decisions in flight under an input delay (ABI 17; the config check bounds the delay) */
 #include <cmath>
 #include <cstring>
 #include <cstdint>
@@ -181,6 +182,15 @@ struct Unit {
     int32_t flee_ms;                   /* until the next leg may start (travel time + 800-1500 ms pause, 100/200 ms retry) */
     int32_t flee_bad;                  /* legs in a row that were too short (_invalidPathsCount: from 5 on, random ways) */
     float   dispel_resist;             /* sum of MOD_DISPEL_RESIST on the unit (Pain Suppression 65; unit_recompute) */
+    /* ---- the vanilla 1.12.1 rules (ABI 17; all neutral under wotlk335) ---- */
+    float   school_done_mult[DUEL_N_SCHOOLS]; /* product of MOD_DAMAGE_PERCENT_DONE by school (Shadowform +15 shadow) */
+    float   armor_flat;                /* flat armor from auras: Inner Fire +1813, Sunder Armor -450 per stack */
+    float   dmg_done_flat;             /* flat physical damage done (Touch of Weakness -22): weapon TOTAL_VALUE */
+    int32_t wand_spell;                /* the running auto-repeat spell (wand Shoot), -1 none */
+    int32_t wand_target;               /* its target */
+    int32_t wand_ms;                   /* ranged attack timer: until the next shot may fire (counts down always) */
+    int32_t channel_tgt_aura;          /* the enemy aura a channel put on its target (Mind Flay), -1 none */
+    int32_t channel_tgt;               /* that target */
 };
 
 struct SpellHit {                /* launch-time result: hit roll, crit roll, damage per effect */
@@ -239,6 +249,11 @@ struct Env {
     int32_t  bot_focus[2];       /* arena bots: each team's kill target (env slot, -1 none) */
     uint32_t aoe_sel;            /* ABI 11: the units an area spell with a target cap picked (bit = env slot) ... */
     int32_t  aoe_sel_on;         /* ... while it resolves (0 = no cap: every unit in reach) */
+    /* ABI 17 input delay (DuelGlobals.session_latency_ms / 2 on the server_tick_ms grid): decisions wait here until
+     * the world tick that would handle their packets (WorldSession::Update, World::UpdateSessions) */
+    int32_t  pend_n, pend_head;
+    int32_t  pend_tick[DUEL_PEND_MAX];
+    int32_t  pend_act[DUEL_PEND_MAX][DUEL_MAX_UNITS][DUEL_N_ACT_ARENA];
     /* combat log ring (allocated only when recording) */
     DuelEvent* ev;
     int32_t  ev_head, ev_count;
@@ -373,6 +388,8 @@ bool cast_queue_executable(const Ctx& c, int ui, int spell);
 bool cast_queueable(const Ctx& c, int ui, int spell);
 void cast_update(Ctx& c, int ui, int32_t dt);
 void cast_cancel(Ctx& c, int ui, int reason);
+void wand_update(Ctx& c, int ui, int32_t dt);   /* ABI 17: the auto-repeat (wand) spell */
+void wand_stop(Ctx& c, int ui);
 void swing_update(Ctx& c, int ui, int32_t dt);
 void auras_update(Ctx& c, int ui, int32_t dt);
 void unit_recompute(Ctx& c, int ui);

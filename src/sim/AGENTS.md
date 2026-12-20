@@ -7,7 +7,10 @@ A fork of RL_WoW_Arena at `68ef3fc` ([UPSTREAM.md](UPSTREAM.md)). Keep `LICENSE.
 - **Binding.** `python/duelgym/core.py` (ctypes, zero-copy numpy). `DuelCore` is the batched env. `ruleset.py` compiles the JSON rules into C tables.
 - **Rules are data.** `data/rules/<ruleset>/*.json` (upstream ships `wotlk335/`). Talents are baked in by `ruleset.py`. Each number must cite its emulator source.
 - **Determinism.** `tools/fingerprint.py --save` / `--check` hashes many duels (`--arena` for 2v2/3v3). The reference digest lives in the untracked `build/fingerprint.txt`, so save it from a known-good build first.
-- **Trainers.** `python/train_selfplay.py` (duel), `python/train_arena.py` (2v2/3v3). They write `runs/<run>/`. On `wolfe@3070`, `runs` is a symlink to the HDD.
+- **Trainers.** `python/train_selfplay.py` (duel), `python/train_arena.py` (2v2/3v3), `python/train_arena_lstm.py`. Each is `run(cfg)` on a Hydra config from the repo-root `configs/train/` (`duel`, `arena`, `arena_lstm`). Launch with overrides: `python python/train_selfplay.py run=<name> rollout=async`. Output goes to `paths.runs_root/<run>/` (`/mnt/bigdata/wow-model/runs` on `wolfe@3070`). No hyperparameter lives in Python. Why: [Hydra and wandb](../../.agents/notes/implemented/process/2026-12-20-hydra-wandb-trainers.md).
+- **trainkit.** `python/trainkit/`: `config.py` (compose, derived timing), `tracking.py` (progress.csv + wandb), `ckpt.py` (bounded checkpoints, checkpoint timing, rules and shape readers), `loop.py` (GAE, phase timers, sync or async schedule, review hook).
+- **Time is in seconds.** `sim=hz20` (default, a decision every 50 ms tick) or `sim=upstream` (frame skip 2, bit-identical to upstream). Never write a tick or decision count for a duration: convert ms with `tick_ms * frame_skip` (C: `decisions_in_ms`). Tools read a checkpoint's timing with `trainkit.ckpt.sim_timing`. Why: [decision-rate-independent timing](../../.agents/notes/implemented/bug-fix/2026-12-20-decision-rate-independent-timing.md).
+- **Async rollout.** `rollout=async` trains on rollout k while rollout k+1 is collected (one iteration of policy lag). Why: [async rollout](../../.agents/notes/implemented/architecture/2026-12-20-async-rollout-update.md).
 - **Tests.** `./build.sh --test` (C) and `python -m pytest tests/python -q` (Python).
 
 ## Match review videos

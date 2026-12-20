@@ -2,7 +2,7 @@
 # The worker owns the replay files of the steps it is given: it packs them into review/replays/it<it>.tar.xz.
 enabled: true
 every: ${record.every}    # iterations between submissions; a multiple of record.every
-max_videos_kept: 20
+max_videos_kept: 100      # well above one record step's videos (a duel step renders 17)
 fps: 30
 speed: 2.0                # game seconds per video second
 milestone_every: 10       # every Nth submitted step keeps its videos for good

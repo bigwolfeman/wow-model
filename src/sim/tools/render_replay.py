@@ -41,7 +41,15 @@ def collect(args) -> list[tuple[str, str]]:
 
 def record(args) -> list[tuple[str, str]]:
     from duelgym import recorder, ruleset
-    R, man, _ = ruleset.compile_ruleset()
+    ck = None
+    if args.ckpt:   # a checkpoint plays under its own rules and decision rate (trainkit.ckpt)
+        import torch
+        from trainkit.ckpt import arch_kw, ruleset_of, sim_timing
+        ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
+        rules, tm = ruleset_of(ck["config"]), sim_timing(ck["config"])
+    else:
+        rules, tm = "wotlk335", {}
+    R, man, _ = ruleset.compile_ruleset(rules)
     tmp = Path(tempfile.mkdtemp(prefix="render_replay_"))
     out = []
     if args.scripted:
@@ -49,20 +57,20 @@ def record(args) -> list[tuple[str, str]]:
                 args.bot_b or man.classes[man.class_index(args.b)]["class"])
         for ep in range(args.episodes):
             name = f"scripted_{args.a}-{bots[0]}_vs_{args.b}-{bots[1]}_s{args.seed + ep}"
-            recorder.record_duel(R, man, (args.a, args.b), bots, seed=args.seed + ep, path=tmp / f"{name}.jsonl")
+            recorder.record_duel(R, man, (args.a, args.b), bots, seed=args.seed + ep, path=tmp / f"{name}.jsonl",
+                                 ruleset_name=rules)
             out.append((name, (tmp / f"{name}.jsonl").read_text()))
         return out
-    import torch
     from train_selfplay import Policy, env_action, record_eval_set  # the duel trainer's network and eval pairings
-    ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["config"]
-    pol = Policy(cfg["obs_dim"], cfg["n_classes"], cfg["hidden"], cast_idx=cfg.get("cast_idx", -1))
+    pol = Policy(cfg["obs_dim"], cfg["n_classes"], cfg["hidden"], cast_idx=cfg.get("cast_idx", -1), **arch_kw(cfg))
     pol.load_state_dict(ck["policy"])
     pol.eval()
     tag = Path(args.ckpt).parent.name
     if args.eval_set:
         paths = record_eval_set(pol, R, man, tmp, int(ck.get("iter") or 0), torch.device("cpu"),
-                                mode="stoch" if args.stochastic else "greedy", seed=args.seed)
+                                mode="stoch" if args.stochastic else "greedy", seed=args.seed,
+                                sim_kw=tm, ruleset_name=rules)
         return [(f"{tag}_{p.stem}", p.read_text()) for p in paths]
     ci = torch.as_tensor([man.class_index(args.a), man.class_index(args.b)]).long()
 
@@ -74,7 +82,8 @@ def record(args) -> list[tuple[str, str]]:
     bots = (args.bot_a or "none", args.bot_b or "none")
     for ep in range(args.episodes):
         name = f"{tag}_{args.a}-{bots[0]}_vs_{args.b}-{bots[1]}_s{args.seed + ep}{'_stoch' if args.stochastic else ''}"
-        recorder.record_duel(R, man, (args.a, args.b), bots, seed=args.seed + ep, policy=policy, path=tmp / f"{name}.jsonl")
+        recorder.record_duel(R, man, (args.a, args.b), bots, seed=args.seed + ep, policy=policy, path=tmp / f"{name}.jsonl",
+                             ruleset_name=rules, **tm)
         out.append((name, (tmp / f"{name}.jsonl").read_text()))
     return out
 

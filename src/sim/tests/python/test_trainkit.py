@@ -155,3 +155,38 @@ def test_the_schedule_and_its_policy_lag(mode):
     else:
         assert sampled == {1: 0.0, **{k: k - 2.0 for k in range(2, 6)}}
         assert [o[5] for o in out] == [0, 1, 1, 1, 1]
+
+
+def test_review_rows_use_their_own_step_and_survive_a_pruned_video(tmp_path):
+    """ReviewHook rows carry review/it (the record step shown), the flags every step, the video every video_every-th
+    submitted step, and only the flags when the worker pruned the video before the poll."""
+    pytest.importorskip("wandb")
+    from types import SimpleNamespace
+    from omegaconf import OmegaConf
+    from trainkit.loop import ReviewHook
+    hook = ReviewHook(OmegaConf.create({"enabled": False, "every": 10, "video_every": 2}), tmp_path, 10)
+    vid = tmp_path / "a.mp4"
+    vid.write_bytes(b"\x00" * 64)
+
+    class Fake:
+        def __init__(self):
+            self.out = []
+
+        def submit(self, paths, it):
+            pass
+
+        def poll(self):
+            out, self.out = self.out, []
+            return out
+    hook.worker = Fake()
+    for it in (10, 20, 30):
+        hook.submit([tmp_path / "x.jsonl"], it)
+    res = lambda it, p: SimpleNamespace(it=it, name="m", video_path=p, replay_path=None, flags={"idle": 0.5},  # noqa
+                                        caption="c")
+    hook.worker.out = [res(10, vid), res(20, vid), res(30, tmp_path / "gone.mp4")]
+    with pytest.warns(UserWarning, match="pruned"):
+        rows = hook.poll()
+    assert [r["review/it"] for r in rows] == [10, 20, 30] and all(r["review/m/idle"] == 0.5 for r in rows)
+    assert "review/m/video" in rows[0] and "review/m/video" not in rows[1]          # video_every 2: ordinals 0, 2
+    assert "review/m/video" not in rows[2] and rows[2]["review/videos_missing"] == 1
+    assert hook.owned == {10, 20, 30}

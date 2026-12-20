@@ -153,6 +153,9 @@ extern "C" {
    * of Weakness -22) */                                                                                              \
   X(AE_MECHANIC_RESIST_PCT, 63) X(AE_LEECH_PCT, 64) X(AE_HEAL_CASTER_ON_DMG, 65) X(AE_MOD_ARMOR_FLAT, 66)          \
   X(AE_MOD_DMG_DONE_FLAT, 67)                                                 \
+  /* ABI 17: % damage done to the misc schools, a product (SPELL_AURA_MOD_DAMAGE_PERCENT_DONE 79: Shadowform +15 shadow, \
+   * Unit::SpellDamageBonusDone DoneTotalMod, Unit.cpp:7200-7230; also DoT ticks and wand shots) */                    \
+  X(AE_MOD_SCHOOL_DMG_DONE_PCT, 68)                                           \
   /* aura flags (bitmask) */                                                  \
   X(AF_DEBUFF, 1) X(AF_HIDDEN, 2) X(AF_BREAK_ON_DAMAGE, 4) X(AF_CHILL, 8)     \
   X(AF_BLEED, 16) X(AF_ROLLING, 32) X(AF_UNIQUE_TARGET, 64)                   \
@@ -175,6 +178,9 @@ extern "C" {
   X(AF_NO_STEAL, 8388608) X(AF_REMOVE_ON_KILL, 16777216) X(AF_WARD, 33554432)  \
   /* ABI 17: loses one charge per melee or ranged hit taken, gone at 0 (Inner Fire 10952: ProcFlags 680, 20 charges) */ \
   X(AF_CHARGE_ON_MELEE_TAKEN, 67108864)                                       \
+  /* ABI 17: loses one charge per melee swing or melee ability it makes, hit or not (Enrage 14204: ProcFlags 20,  \
+   * 12 charges, spell_proc_event 12880 procEx TRIGGER_ON_NO_DAMAGE; SpellAuras.cpp:766-786) */                   \
+  X(AF_CHARGE_ON_MELEE_DONE, 134217728)                                       \
   /* mechanics (bitmask) */                                                   \
   X(MECH_NONE, 0) X(MECH_SNARE, 1) X(MECH_ROOT, 2) X(MECH_STUN, 4)            \
   X(MECH_BLEED, 8) X(MECH_FREEZE, 16) X(MECH_POLYMORPH, 32)                   \
@@ -182,6 +188,9 @@ extern "C" {
   X(MECH_DISORIENT, 512) X(MECH_SAPPED, 1024) X(MECH_KNOCKOUT, 2048)          \
   X(MECH_HORROR, 4096) X(MECH_INVULN, 8192) X(MECH_DAZE, 16384)               \
   X(MECH_SLEEP, 32768) X(MECH_CHARM, 65536) X(MECH_SHIELD, 131072)            \
+  /* ABI 17: MECHANIC_INTERRUPT (26), the effect mechanic of an INTERRUPT effect (Pummel 6554); resisted by Focused \
+   * Casting 27828 (Unit::CalculateSpellResistChance, Entities/Unit.cpp:4108-4121: effect mechanics) */          \
+  X(MECH_INTERRUPT, 262144)                                                  \
   /* diminishing-returns groups (index; -1 = none) */                         \
   X(DR_CTRL_STUN, 0) X(DR_CTRL_ROOT, 1) X(DR_RAND_ROOT, 2) X(DR_CHARGE, 3)    \
   X(DR_RAND_STUN, 4) X(DR_INCAP, 5) X(DR_FEAR, 6) X(DR_SILENCE, 7)            \
@@ -507,6 +516,10 @@ typedef struct {
                                             (Unit::GetWeaponSkillValue, Unit.cpp:4127) */
     float   defense_skill;               /* max defense for level vs players: 300 at 60 (Unit.cpp:3023) */
     float   resist[7];                   /* school resistance by DUEL school (physical unused): Undead +10 shadow ... */
+    float   spell_hit_school[7];         /* extra spell hit % per school (Shadow Focus: shadow +6, SPELLMOD_RESIST_MISS_CHANCE) */
+    float   spell_power_school[7];       /* extra spell damage per school on top of spell_power (+shadow damage items:
+                                            SPELL_AURA_MOD_DAMAGE_DONE by school, Unit::SpellBaseDamageBonusDone); heals
+                                            use spell_power only */
 } DuelClassDef;
 
 typedef struct {
@@ -581,8 +594,10 @@ typedef struct {
                                    lands at the next map update; it is also the map diff of the GCD latency rule */
     int32_t session_latency_ms; /* the session's latency (round trip, the client's CMSG_PING value, WorldSocket.cpp:799):
                                    the GCD is cut by min(latency, 300) + min(map diff, 200) when > 0 (Player::AddGCD,
-                                   Player.cpp:21080-21088); half of it (one way) is the input delay */
+                                   Player.cpp:21080-21088) */
     float   obs_hp_norm;        /* the observation's health scale (0 = 40000, the level-80 value) */
+    int32_t input_delay_ms;     /* the time from a decision to its packet in the server's receive queue (one way: half the
+                                   round trip, 30 ms for a 60 ms session); applied at the next server_tick_ms grid point */
 } DuelGlobals;
 
 typedef struct {

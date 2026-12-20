@@ -20,7 +20,7 @@ So we cannot train against the server. We also cannot trust a simulator that nob
 - Keep these parts as they are:
   - The C ABI and the zero-copy numpy binding.
   - The splitmix64 RNG and the update order.
-- Run at 20 Hz: `tick_ms` 50 with `frame_skip` 1. This matches the stock CMaNGOS world loop and the 50 ms floor on map updates. 30 Hz was rejected because it needs core patches on every server, which breaks portability. Both fields are already config, defaulting to 50 ms and 10 Hz. Fix the readers that bypass the live config: `train_arena.py:398` and `train_arena_lstm.py:71` read `DEFAULT_CONFIG["tick_ms"]`, and `combatlog.py:13` defaults to 50.
+- Run at 20 Hz: `tick_ms` 50 with `frame_skip` 1. This matches the stock CMaNGOS world loop and the 50 ms floor on map updates. 30 Hz was rejected because it needs core patches on every server, which breaks portability. Both fields are already config, defaulting to 50 ms and 10 Hz. Fix the readers that bypass the live config: `train_arena.py:398` and `train_arena_lstm.py:71` read `DEFAULT_CONFIG["tick_ms"]`, and `combatlog.py:13` defaults to 50. Done: [decision-rate-independent timing](../../implemented/bug-fix/2026-12-20-decision-rate-independent-timing.md).
   - The data-driven effect, aura and proc engine.
   - Target slots, ability masks, the league, the ladder and the replay viewer.
 - Add `rules/vanilla1121/`. Port every value and formula from CMaNGOS Classic (`celguar/mangos-classic`, branch `ike3-bots`), and cite file and function for each.
@@ -32,7 +32,7 @@ So we cannot train against the server. We also cannot trust a simulator that nob
 - Add one move action: follow the Detour path to the goal point.
 - Add role and goal-point observation features (see [goal-conditioned combat policy](2026-12-20-goal-conditioned-combat-policy.md)).
 - Add a WSG capture-the-flag mode after the WSG navmesh loads.
-- Replace `run.json` with Hydra configs and wandb logging.
+- Replace `run.json` with Hydra configs and wandb logging. Done: [Hydra and wandb trainers](../../implemented/process/2026-12-20-hydra-wandb-trainers.md).
 
 **Tier B: referee.** Patch CMaNGOS Classic for a fixed-step fake clock. The injection points are `WorldTimer::getMSTime`, `World::m_currentTime`, `Map::DoUpdate` and the time-seeded RNG. Many duel or WSG instances then run in one process (`MapManager::CreateBgMap`, the `MapUpdater` pool). Tier B runs the same scripted scenarios as Tier A and compares the outcomes.
 

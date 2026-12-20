@@ -1,0 +1,396 @@
+{
+  "key": "priest",
+  "class": "priest",
+  "name": "Shadow Priest",
+  "icon": "classicon_priest",
+  "power": "mana",
+  "autoattack": false,
+  "healer": false,
+  "_sources": "Values: CMaNGOS Classic Spell.dbc 1.12.1/5875 (sql/base/dbc/original_data/Spell.sql, read through the scratch sqlite of the spec) and SpellDuration/SpellRange/SpellRadius (spec section 0). Behaviour: celguar/mangos-classic 3e0e725 (paths under src/game/). Build and gear: docs/research/vanilla1121-shadow-arms-spec.md sections 2.1, 2.4, 2.5, 3. Facing: only spells in the core's spell_facing table need the target in front (Spells/Spell.cpp:6313-6315; sql/base/mangos.sql spell_facing): Mind Blast, Mind Flay, Shoot.",
+  "_build": "Undead 18/0/33 'Shadow PvP with Improved Inner Fire' (spec 2.1), Rank 10 set + pre-raid blues. Trainer ranks only (no AQ books). Pre-duel self buffs: Inner Fire (passive aura with its 20 charges), Touch of Weakness (passive aura, 1 charge), Shadowform (passive stance aura); Power Word: Fortitude (+70 Stamina) and Shadow Protection (+60 shadow resistance) are folded into the sheet (30 / 10 min, the warrior cannot dispel). Not modelled: Fade and Mana Burn (no threat; the warrior has no mana), Fear Ward / Desperate Prayer (not Undead), Hex of Weakness (Troll), melee swings (no value with a 2.4 s caster mace).",
+  "slots": [
+    "shadow_word_pain", "mind_blast", "mind_flay", "vampiric_embrace", "devouring_plague", "shoot",
+    "psychic_scream", "silence", "power_word_shield", "renew", "flash_heal", "greater_heal", "dispel_magic",
+    "inner_fire", "touch_of_weakness", "inner_focus", "shadowform", "will_of_the_forsaken",
+    "common:pvp_trinket_priest"
+  ],
+  "passives": [
+    "shadowform_aura", "inner_fire_buff", "touch_of_weakness_buff", "talent_blackout", "talent_shadow_weaving",
+    "talent_martyrdom", "talent_unbreakable_will"
+  ],
+  "spells": [
+    {
+      "key": "shadow_word_pain", "name": "Shadow Word: Pain", "wow_id": 10894, "icon": "spell_shadow_shadowwordpain",
+      "_doc": "R8: 142 per 3 s (BP 141 + 1), coef 0.167 per tick (EffectBonusCoefficient), 18 s (DurationIndex 85), 470 mana, 30 yd (RangeIndex 4), GCD (StartRecoveryCategory 133). Binary (IsBinarySpell, Spells/SpellMgr.h:696-750: only an aura). No facing.",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 470, "gcd_ms": 1500, "range": [0, 30],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "swp_dot"}]
+    },
+    {
+      "key": "mind_blast", "name": "Mind Blast", "wow_id": 10947, "icon": "spell_shadow_unholyfrenzy",
+      "_doc": "R9: 503-531 (BP 502, DieSides 29) + int(2 levels x 2.6) = 508-536 at 60 (SpellLevel 58, MaxLevel 63; Spell::CalculateSimpleValue), coef 0.429, 1.5 s cast (CastingTimeIndex 16), category 19 cooldown 8 s, 350 mana, 30 yd, needs facing. Gloves 22869 (23043): pushback -50 % (SPELLMOD_NOT_LOSE_CASTING_TIME).",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 350, "cast_ms": 1500, "cooldown_ms": 8000,
+      "gcd_ms": 1500, "range": [0, 30], "category": 19, "flags": ["REQ_FACING"], "pushback_red_pct": 50,
+      "effects": [{"type": "SCHOOL_DAMAGE", "target": "ENEMY", "base": [508, 536], "coef": 0.429}]
+    },
+    {
+      "key": "mind_flay", "name": "Mind Flay", "wow_id": 18807, "icon": "spell_shadow_siphonmana",
+      "_doc": "R6: 3 s channel, 142 per 1 s (BP 141 + 1, EffectAmplitude 1000), coef 0.15 per tick; effect 2 snare -50 % (BP -51, EffectMechanic 11). 205 mana, 20 yd (RangeIndex 3), needs facing. A miss ends the channel (Spell.cpp:1683-1712, 3701). Binary (a non-damage aura on the target). The snare is its own aura so the warrior's Insignia (mechanic snare) removes it and the DoT goes on (per-effect mechanic, SpellAuras.cpp RemoveAurasAtMechanicImmunity).",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 205, "cast_ms": 3000, "gcd_ms": 1500,
+      "range": [0, 20], "flags": ["CHANNEL", "REQ_FACING"],
+      "effects": [
+        {"type": "APPLY_AURA", "target": "ENEMY", "aura": "mind_flay_snare"},
+        {"type": "APPLY_AURA", "target": "ENEMY", "aura": "mind_flay_dot"}
+      ]
+    },
+    {
+      "key": "vampiric_embrace", "name": "Vampiric Embrace", "wow_id": 15286, "icon": "spell_shadow_unsummonbuilding",
+      "_doc": "Debuff on the target, 60 s (DurationIndex 3), 40 mana, 10 s cooldown, 30 yd, Dispel 2 (curse). The priest heals for 20 % (BP 19 + 1) of her shadow damage to the target (UnitAuraProcHandler.cpp:1024-1037, spell_proc_event 15286 school mask 32); Improved VE 2/2 adds 10 (folded into the value).",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 40, "cooldown_ms": 10000, "gcd_ms": 1500,
+      "range": [0, 30],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "vampiric_embrace_debuff"}]
+    },
+    {
+      "key": "devouring_plague", "name": "Devouring Plague", "wow_id": 19280, "icon": "spell_shadow_blackplague",
+      "_doc": "Undead R6: 113 per 3 s (BP 112 + 1), 24 s (DurationIndex 106), coef 0.063 per tick, SPELL_AURA_PERIODIC_LEECH (53): the priest heals the damage dealt (SpellAuras.cpp:4718-4750). 985 mana, category 691 cooldown 3 min, 30 yd, Dispel 3 (disease). Binary.",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 985, "cooldown_ms": 180000, "gcd_ms": 1500,
+      "range": [0, 30], "category": 691,
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "devouring_plague_dot"}]
+    },
+    {
+      "key": "shoot", "name": "Shoot", "wow_id": 5019, "icon": "ability_shootwand",
+      "_doc": "Wand auto-repeat (AttributesEx3 0x408000 AUTOREPEAT, Unit::_UpdateAutoRepeatSpell, Entities/Unit.cpp:4214-4292). Skul's Ghastly Touch 13396: 70-131 shadow, 1.8 s; DmgClass MAGIC (magic hit roll with the wand school, Unit.cpp:2976-2979). No GCD, no cost, 30 yd, needs facing (spell_facing), projectile speed 20, moving ends it (ChannelInterruptFlags), PreventionType pacify. No spell power, no Shadowform bonus; crit = ranged (agility) crit x 1.5 (ABI 17 wand rules in combat.cpp). cooldown_ms is the wand speed (the ranged attack timer).",
+      "school": "shadow", "defense": "magic", "power": "none", "cost": 0, "cooldown_ms": 1800, "gcd_ms": 0,
+      "range": [0, 30], "speed": 20, "category": 351, "flags": ["REQ_FACING"], "flags2": ["AUTO_REPEAT", "RANGED"],
+      "prevention": "pacify", "binary": false,
+      "effects": [{"type": "SCHOOL_DAMAGE", "target": "ENEMY", "base": [70, 131], "coef": 0.0}]
+    },
+    {
+      "key": "psychic_scream", "name": "Psychic Scream", "wow_id": 10890, "icon": "spell_shadow_psychicscream",
+      "_doc": "R4: fear up to 5 enemies (MaxAffectedTargets 5) in 8 yd (EffectRadiusIndex 14), 8 s (DurationIndex 31), +25 % speed (BP 24 aura 31); category 43 cooldown 30 s, 210 mana. Binary.",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 210, "cooldown_ms": 30000, "gcd_ms": 1500,
+      "category": 43, "max_targets": 5, "flags": ["NO_TARGET"],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY_AOE", "radius": 8, "aura": "psychic_scream_fear"}]
+    },
+    {
+      "key": "silence", "name": "Silence", "wow_id": 15487, "icon": "spell_shadow_impphaseshift",
+      "_doc": "Talent: SPELL_AURA_MOD_SILENCE 5 s (DurationIndex 28), Mechanic 9, 45 s cooldown, 225 mana, 20 yd (RangeIndex 3). The silence interrupts a silence-type cast (warrior shouts); it locks no school. Warrior abilities are pacify-type and stay usable.",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 225, "cooldown_ms": 45000, "gcd_ms": 1500,
+      "range": [0, 20],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "silence_aura"}]
+    },
+    {
+      "key": "power_word_shield", "name": "Power Word: Shield", "wow_id": 10901, "icon": "spell_holy_powerwordshield",
+      "_doc": "R10: absorbs 942 (BP 941 + 1; SpellLevel 60 = MaxLevel cap, no level gain) x 1.15 Improved PW:S = 1083, coef 0.1 (EffectBonusCoefficient), 30 s; category 56 cooldown 4 s; Weakened Soul 6788 15 s. 500 mana, 40 yd. Castable in Shadowform (Stances bit 28).",
+      "school": "holy", "defense": "magic", "target": "friendly", "power": "mana", "cost": 500, "cooldown_ms": 4000,
+      "gcd_ms": 1500, "range": [0, 40], "category": 56, "excl_target_aura": "weakened_soul",
+      "effects": [
+        {"type": "APPLY_AURA", "target": "FRIEND", "aura": "pws_aura"},
+        {"type": "APPLY_AURA", "target": "FRIEND", "aura": "weakened_soul"}
+      ]
+    },
+    {
+      "key": "renew", "name": "Renew", "wow_id": 10929, "icon": "spell_holy_renew",
+      "_doc": "R9: 162 per 3 s (BP 161 + 1), 15 s, coef 0.2 per tick, 365 mana, 40 yd. StancesNot form 28: not in Shadowform (GetErrorAtShapeshiftedCast, Spells/SpellMgr.cpp:389-432).",
+      "school": "holy", "defense": "magic", "target": "friendly", "power": "mana", "cost": 365, "gcd_ms": 1500,
+      "range": [0, 40], "stances_not": ["shadowform"],
+      "effects": [{"type": "APPLY_AURA", "target": "FRIEND", "aura": "renew_aura"}]
+    },
+    {
+      "key": "flash_heal", "name": "Flash Heal", "wow_id": 10917, "icon": "spell_holy_flashheal",
+      "_doc": "R7: 812-958 (BP 811, DieSides 147) + int(4 levels x 4.2) = 828-974 at 60, coef 0.429, 1.5 s cast, 380 mana, 40 yd, not in Shadowform.",
+      "school": "holy", "defense": "magic", "target": "friendly", "power": "mana", "cost": 380, "cast_ms": 1500,
+      "gcd_ms": 1500, "range": [0, 40], "stances_not": ["shadowform"],
+      "effects": [{"type": "HEAL", "target": "FRIEND", "base": [828, 974], "coef": 0.429}]
+    },
+    {
+      "key": "greater_heal", "name": "Greater Heal", "wow_id": 10965, "icon": "spell_holy_greaterheal",
+      "_doc": "R4: 1798-2006 (BP 1797, DieSides 209) + int(2 levels x 7.5) = 1813-2021 at 60, coef 0.857, 3 s cast (CastingTimeIndex 14), 655 mana, 40 yd, not in Shadowform.",
+      "school": "holy", "defense": "magic", "target": "friendly", "power": "mana", "cost": 655, "cast_ms": 3000,
+      "gcd_ms": 1500, "range": [0, 40], "stances_not": ["shadowform"],
+      "effects": [{"type": "HEAL", "target": "FRIEND", "base": [1813, 2021], "coef": 0.857}]
+    },
+    {
+      "key": "dispel_magic", "name": "Dispel Magic", "wow_id": 988, "icon": "spell_holy_dispelmagic",
+      "_doc": "R2: removes 2 magic effects (friend: debuffs, enemy: buffs), 18 % of base mana (ManaCostPercentage 18: 258), 30 yd (RangeIndex 4). Castable in Shadowform.",
+      "school": "holy", "defense": "magic", "target": "any", "power": "mana", "cost_pct_base": 18, "gcd_ms": 1500,
+      "range": [0, 30],
+      "effects": [
+        {"type": "DISPEL", "target": "FRIEND", "side": "friend", "base": [2, 2], "dispel": ["magic"]},
+        {"type": "DISPEL", "target": "ENEMY", "side": "enemy", "base": [2, 2], "dispel": ["magic"]}
+      ]
+    },
+    {
+      "key": "inner_fire", "name": "Inner Fire", "wow_id": 10952, "icon": "spell_holy_innerfire",
+      "_doc": "R6: armor 1395 (BP 1394 + 1) x 1.3 Improved Inner Fire = 1813, 20 charges (ProcCharges), one lost per melee or ranged hit taken (ProcFlags 680), 10 min, 315 mana. The duel starts with it up (passive inner_fire_buff); the slot rebuffs it.",
+      "school": "holy", "defense": "magic", "power": "mana", "cost": 315, "gcd_ms": 1500, "flags": ["NO_TARGET"],
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "inner_fire_buff"}]
+    },
+    {
+      "key": "touch_of_weakness", "name": "Touch of Weakness", "wow_id": 19266, "icon": "spell_shadow_deadofnight",
+      "_doc": "Undead R6: self buff, 1 charge (ProcCharges 1), 10 min, ProcFlags 40 (melee swing or ability taken) -> 28598 -> 19254 on the attacker. 195 mana. The duel starts with it up; the slot rebuffs it.",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 195, "gcd_ms": 1500, "flags": ["NO_TARGET"],
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "touch_of_weakness_buff"}]
+    },
+    {
+      "key": "tow_strike", "name": "Touch of Weakness", "wow_id": 19254, "icon": "spell_shadow_deadofnight",
+      "_doc": "Triggered on the melee attacker: 64 shadow (BP 63 + 1), coef 0.107; effect 2 SPELL_AURA_MOD_DAMAGE_DONE (13) -22 (BP -21 - 1) misc 1 physical for 2 min (DurationIndex 4), Dispel 2. Binary (a non-damage effect on the target of the damage, SpellMgr.h:696-750).",
+      "school": "shadow", "defense": "magic", "power": "none", "cost": 0, "gcd_ms": 0, "range": [0, 100],
+      "effects": [
+        {"type": "SCHOOL_DAMAGE", "target": "ENEMY", "base": [64, 64], "coef": 0.107},
+        {"type": "APPLY_AURA", "target": "ENEMY", "aura": "tow_debuff"}
+      ]
+    },
+    {
+      "key": "inner_focus", "name": "Inner Focus", "wow_id": 14751, "icon": "spell_frost_windwalkon",
+      "_doc": "Talent: next spell costs nothing (aura 108 BP -101) and gets +25 % crit (aura 107 BP 24); 3 min cooldown that starts when the buff is used (Attributes 0x8000 COOLDOWN_ON_EVENT in 33882112); no GCD (no StartRecoveryCategory).",
+      "school": "physical", "defense": "magic", "power": "mana", "cost": 0, "cooldown_ms": 180000, "gcd_ms": 0,
+      "flags": ["NO_TARGET"], "flags2": ["CD_ON_AURA_END"], "prevention": "silence", "excl_aura": "inner_focus_buff",
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "inner_focus_buff"}]
+    },
+    {
+      "key": "shadowform", "name": "Shadowform", "wow_id": 15473, "icon": "spell_shadow_shadowform",
+      "_doc": "Form 28 (aura 36), +15 % shadow damage (aura 79 BP 14 misc 32), -15 % physical damage taken (aura 87 BP -16 misc 1); 40 % of base mana (574), category 39 cooldown 1.5 s, GCD; until cancelled. PreventionType 0. The duel starts in it (passive shadowform_aura); a press while in form cancels it (to heal), a press out of form enters it.",
+      "school": "shadow", "defense": "none", "power": "mana", "cost_pct_base": 40, "cooldown_ms": 1500, "gcd_ms": 1500,
+      "category": 39, "flags": ["NO_TARGET"], "flags2": ["CANCEL_AURA"], "prevention": "none",
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "shadowform_aura"}]
+    },
+    {
+      "key": "will_of_the_forsaken", "name": "Will of the Forsaken", "wow_id": 7744, "icon": "spell_shadow_raisedead",
+      "_doc": "Undead racial: immune charm (1), fear (5), sleep (10) for 5 s (DurationIndex 28), AttributesEx 0x8000 removes those auras (also the Intimidating Shout cower, mechanic fear). Usable while feared or cowered: it cancels those mechanics (Spell::CheckSpellCancelsFear / Stun, Spells/Spell.cpp:6147-6215). 2 min cooldown, on the GCD (StartRecoveryCategory 133), PreventionType 0.",
+      "school": "shadow", "defense": "none", "power": "mana", "cost": 0, "cooldown_ms": 120000, "gcd_ms": 1500,
+      "flags": ["NO_TARGET"], "flags2": ["ESCAPE"], "prevention": "none",
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "wotf_aura"}]
+    },
+    {
+      "key": "blackout_spell", "name": "Blackout", "wow_id": 15269, "icon": "spell_shadow_gathershadows",
+      "_doc": "Triggered stun 3 s (DurationIndex 27), Mechanic 12, DmgClass MAGIC: a magic hit roll with the resist chance (Hardiness 25 %, Unit::CalculateSpellResistChance, Entities/Unit.cpp:4079-4125).",
+      "school": "shadow", "defense": "magic", "power": "none", "cost": 0, "gcd_ms": 0, "range": [0, 100],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "blackout_stun"}]
+    },
+    {
+      "key": "shadow_weaving_spell", "name": "Shadow Vulnerability", "wow_id": 15258, "icon": "spell_shadow_blackplague",
+      "_doc": "Triggered by Shadow Weaving (aura 109 ADD_TARGET_TRIGGER, 100 %): DmgClass MAGIC, a magic hit roll.",
+      "school": "shadow", "defense": "magic", "power": "none", "cost": 0, "gcd_ms": 0, "range": [0, 100],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "shadow_vulnerability"}]
+    }
+  ],
+  "auras": [
+    {
+      "key": "swp_dot", "name": "Shadow Word: Pain", "wow_id": 10894, "icon": "spell_shadow_shadowwordpain",
+      "_doc": "value / coef are the totals over the duration (6 ticks of 142, coef 6 x 0.167); Improved SW:P adds 2 ticks (talent mods)",
+      "duration_ms": 18000, "period_ms": 3000, "school": "shadow", "dmg_class": "magic", "dispel": "magic",
+      "flags": ["DEBUFF"], "effects": [{"type": "PERIODIC_DAMAGE", "value": 852, "coef": 1.002}]
+    },
+    {
+      "key": "mind_flay_dot", "name": "Mind Flay", "wow_id": 18807, "icon": "spell_shadow_siphonmana",
+      "_doc": "3 ticks of 142, coef 3 x 0.15 (totals)",
+      "duration_ms": 3000, "period_ms": 1000, "school": "shadow", "dmg_class": "magic", "dispel": "magic",
+      "flags": ["DEBUFF"], "effects": [{"type": "PERIODIC_DAMAGE", "value": 426, "coef": 0.45}]
+    },
+    {
+      "key": "mind_flay_snare", "name": "Mind Flay", "wow_id": 18807, "icon": "spell_shadow_siphonmana",
+      "_doc": "effect 2: MOD_DECREASE_SPEED -50 % (BP -51 + 1), EffectMechanic 11 snare, no DR group (SpellMgr.cpp:2637-2711)",
+      "duration_ms": 3000, "school": "shadow", "dmg_class": "magic", "dispel": "magic", "mechanic": ["SNARE"],
+      "flags": ["DEBUFF"], "effects": [{"type": "MOD_SPEED_PCT", "value": -50}]
+    },
+    {
+      "key": "vampiric_embrace_debuff", "name": "Vampiric Embrace", "wow_id": 15286, "icon": "spell_shadow_unsummonbuilding",
+      "_doc": "20 % (BP 19 + 1) + Improved VE 2/2 (27840, +10 flat) = 30 % of the caster's shadow damage to this target heals her and her party in 30 yd (15290, radius index 10), no coefficient, no internal cooldown",
+      "duration_ms": 60000, "school": "shadow", "dmg_class": "magic", "dispel": "curse", "flags": ["DEBUFF"],
+      "effects": [{"type": "HEAL_CASTER_ON_DMG", "value": 30, "schools": ["shadow"]}]
+    },
+    {
+      "key": "devouring_plague_dot", "name": "Devouring Plague", "wow_id": 19280, "icon": "spell_shadow_blackplague",
+      "_doc": "8 ticks of 113, coef 8 x 0.063 (totals). Leech (SpellAuras.cpp:4718-4750): the heal is the damage dealt with SPELLMOD_ALL_EFFECTS applied again (Darkness +10 %) x EffectMultipleValue 1: 110 %",
+      "duration_ms": 24000, "period_ms": 3000, "school": "shadow", "dmg_class": "magic", "dispel": "disease",
+      "flags": ["DEBUFF"],
+      "effects": [{"type": "PERIODIC_DAMAGE", "value": 904, "coef": 0.504}, {"type": "LEECH_PCT", "value": 110}]
+    },
+    {
+      "key": "psychic_scream_fear", "name": "Psychic Scream", "wow_id": 10890, "icon": "spell_shadow_psychicscream",
+      "_doc": "Fear 8 s, DR FEAR (shared with Intimidating Shout). Breaks by chance on any damage: damage / (25 x 60 - 150) (HandleRemoveByDamageChanceProc, Spells/UnitAuraProcHandler.cpp:1727-1740; ProcFlags 664232). No 10 s PvP cap (IsDiminishingReturnsGroupDurationLimited is never called).",
+      "duration_ms": 8000, "school": "shadow", "dmg_class": "magic", "dispel": "magic", "mechanic": ["FEAR"],
+      "flags": ["DEBUFF"], "dr": "FEAR", "break_chance_div": 1350,
+      "effects": [{"type": "FEAR"}, {"type": "MOD_SPEED_PCT", "value": 25}]
+    },
+    {
+      "key": "silence_aura", "name": "Silence", "wow_id": 15487, "icon": "spell_shadow_impphaseshift",
+      "duration_ms": 5000, "school": "shadow", "dmg_class": "magic", "dispel": "magic", "mechanic": ["SILENCE"],
+      "flags": ["DEBUFF"], "dr": "SILENCE", "effects": [{"type": "SILENCE"}]
+    },
+    {
+      "key": "pws_aura", "name": "Power Word: Shield", "wow_id": 10901, "icon": "spell_holy_powerwordshield",
+      "_doc": "1083 (942 x 1.15 Improved PW:S, folded) + 0.1 x healing power, snapshotted",
+      "duration_ms": 30000, "school": "holy", "dispel": "magic", "absorb_prio": -1,
+      "effects": [{"type": "ABSORB", "value": 1083, "coef": 0.1}]
+    },
+    {
+      "key": "weakened_soul", "name": "Weakened Soul", "wow_id": 6788, "icon": "spell_holy_ashestoashes",
+      "duration_ms": 15000, "school": "holy", "dmg_class": "none", "flags": ["DEBUFF"], "effects": []
+    },
+    {
+      "key": "renew_aura", "name": "Renew", "wow_id": 10929, "icon": "spell_holy_renew",
+      "_doc": "per tick: 162 + 0.2 x healing power",
+      "duration_ms": 15000, "period_ms": 3000, "school": "holy", "dispel": "magic",
+      "effects": [{"type": "PERIODIC_HEAL", "value": 162, "coef": 0.2}]
+    },
+    {
+      "key": "inner_fire_buff", "name": "Inner Fire", "wow_id": 10952, "icon": "spell_holy_innerfire",
+      "_doc": "SPELL_AURA_MOD_RESISTANCE misc 1 (armor) 1395 x 1.3 (Improved Inner Fire 3/3, folded) = 1813 flat armor; 20 charges, one per melee or ranged hit taken (ProcFlags 680)",
+      "duration_ms": 600000, "charges": 20, "school": "holy", "dispel": "magic",
+      "flags": ["CHARGE_ON_MELEE_TAKEN"], "effects": [{"type": "MOD_ARMOR_FLAT", "value": 1813}]
+    },
+    {
+      "key": "touch_of_weakness_buff", "name": "Touch of Weakness", "wow_id": 19266, "icon": "spell_shadow_deadofnight",
+      "duration_ms": 600000, "charges": 1, "school": "shadow", "dispel": "magic",
+      "effects": [{"type": "PROC", "proc": "touch_of_weakness"}]
+    },
+    {
+      "key": "tow_debuff", "name": "Touch of Weakness", "wow_id": 19254, "icon": "spell_shadow_deadofnight",
+      "_doc": "SPELL_AURA_MOD_DAMAGE_DONE -22 physical (TOTAL_VALUE on the weapon damage and MeleeDamageBonusDone DoneFlat, Entities/Unit.cpp:7567-7584), 2 min, Dispel 2 (curse)",
+      "duration_ms": 120000, "school": "shadow", "dmg_class": "magic", "dispel": "curse", "flags": ["DEBUFF"],
+      "effects": [{"type": "MOD_DMG_DONE_FLAT", "value": -22, "schools": ["physical"]}]
+    },
+    {
+      "key": "inner_focus_buff", "name": "Inner Focus", "wow_id": 14751, "icon": "spell_frost_windwalkon",
+      "duration_ms": 0, "charges": 1, "school": "physical", "dispel": "magic", "flags": ["NEXT_SPELL", "NO_STEAL"],
+      "effects": [
+        {"type": "MOD_POWER_COST_PCT", "value": -100},
+        {"type": "MOD_SPELL_CRIT_PCT", "value": 25},
+        {"type": "PROC", "proc": "inner_focus_consume"}
+      ]
+    },
+    {
+      "key": "shadowform_aura", "name": "Shadowform", "wow_id": 15473, "icon": "spell_shadow_shadowform",
+      "_doc": "form 28; SPELL_AURA_MOD_DAMAGE_PERCENT_DONE +15 shadow (BP 14 + 1, misc 32); SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN -15 physical (BP -16 + 1, misc 1)",
+      "duration_ms": 0, "school": "shadow",
+      "effects": [
+        {"type": "STANCE", "stance": "shadowform"},
+        {"type": "MOD_SCHOOL_DMG_DONE_PCT", "value": 15, "schools": ["shadow"]},
+        {"type": "MOD_DMG_TAKEN_ALL_PCT", "value": -15, "schools": ["physical"]}
+      ]
+    },
+    {
+      "key": "wotf_aura", "name": "Will of the Forsaken", "wow_id": 7744, "icon": "spell_shadow_raisedead",
+      "duration_ms": 5000, "school": "shadow", "flags": ["PURGE_ON_APPLY"],
+      "effects": [{"type": "MECHANIC_IMMUNITY", "misc_mechanics": ["CHARM", "FEAR", "SLEEP"]}]
+    },
+    {
+      "key": "blackout_stun", "name": "Blackout", "wow_id": 15269, "icon": "spell_shadow_gathershadows",
+      "_doc": "stun 3 s, Mechanic 12; DR TRIGGER_STUN (a stun from a triggered spell, Spells/Spell.cpp:1028-1034) = sim RAND_STUN",
+      "duration_ms": 3000, "school": "shadow", "dmg_class": "magic", "dispel": "magic", "mechanic": ["STUN"],
+      "flags": ["DEBUFF"], "dr": "RAND_STUN", "effects": [{"type": "STUN"}]
+    },
+    {
+      "key": "shadow_vulnerability", "name": "Shadow Vulnerability", "wow_id": 15258, "icon": "spell_shadow_blackplague",
+      "_doc": "SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN +3 % shadow (BP 2 + 1) per stack, 5 stacks, 15 s",
+      "duration_ms": 15000, "max_stacks": 5, "school": "shadow", "dmg_class": "magic", "dispel": "magic",
+      "flags": ["DEBUFF", "STACK_SCALES"],
+      "effects": [{"type": "MOD_DMG_TAKEN_ALL_PCT", "value": 3, "schools": ["shadow"]}]
+    },
+    {
+      "key": "focused_casting", "name": "Focused Casting", "wow_id": 27828, "icon": "spell_arcane_blink",
+      "_doc": "Martyrdom 2/2: 6 s (DurationIndex 32); aura 108 misc 9 +100 % (no pushback); aura 117 misc 26 +20 % (interrupt resist: the Pummel interrupt has EffectMechanic 26)",
+      "duration_ms": 6000, "school": "holy", "dispel": "magic",
+      "effects": [
+        {"type": "PUSHBACK_IMMUNE", "value": 100},
+        {"type": "MECHANIC_RESIST_PCT", "value": 20, "misc_mechanics": ["INTERRUPT"]}
+      ]
+    },
+    {
+      "key": "talent_blackout", "name": "Blackout (talent)", "wow_id": 15326, "flags": ["HIDDEN"],
+      "effects": [{"type": "PROC", "proc": "blackout"}]
+    },
+    {
+      "key": "talent_shadow_weaving", "name": "Shadow Weaving (talent)", "wow_id": 15334, "flags": ["HIDDEN"],
+      "effects": [{"type": "PROC", "proc": "shadow_weaving"}]
+    },
+    {
+      "key": "talent_martyrdom", "name": "Martyrdom (talent)", "wow_id": 14774, "flags": ["HIDDEN"],
+      "effects": [{"type": "PROC", "proc": "martyrdom"}]
+    },
+    {
+      "key": "talent_unbreakable_will", "name": "Unbreakable Will (talent)", "wow_id": 14791, "flags": ["HIDDEN"],
+      "_doc": "SPELL_AURA_MOD_MECHANIC_RESISTANCE (117) +15 % (BP 14 + 1) for mechanics 12, 5, 9: a chance to resist the whole spell (Unit::CalculateSpellResistChance, Entities/Unit.cpp:4079-4125)",
+      "effects": [{"type": "MECHANIC_RESIST_PCT", "value": 15, "misc_mechanics": ["STUN", "FEAR", "SILENCE"]}]
+    }
+  ],
+  "procs": [
+    {
+      "key": "blackout", "_doc": "15326: ProcChance 10, ProcFlags 87376 (spell and ability hits dealt, no periodic), spell_proc_event 15268 family mask 0x2889000 = SW:P, Mind Blast, Mind Flay, Devouring Plague, Touch of Weakness 19254. Triggered spells proc in this core (Spell::m_canTrigger, Spells/Spell.cpp:796-799).",
+      "events": ["DEAL_HIT"], "spells": ["shadow_word_pain", "mind_blast", "mind_flay", "devouring_plague", "tow_strike"],
+      "cond": ["TRIGGERED_OK"], "chance": 10, "action": "TRIGGER_SPELL", "spell": "blackout_spell"
+    },
+    {
+      "key": "shadow_weaving", "_doc": "15334: aura 109 ADD_TARGET_TRIGGER 100 % (BP 99 + 1) -> 15258 on the same spells as Blackout",
+      "events": ["DEAL_HIT"], "spells": ["shadow_word_pain", "mind_blast", "mind_flay", "devouring_plague", "tow_strike"],
+      "cond": ["TRIGGERED_OK"], "chance": 100, "action": "TRIGGER_SPELL", "spell": "shadow_weaving_spell"
+    },
+    {
+      "key": "martyrdom", "_doc": "14774: ProcFlags 680 (melee and ranged hits taken), spell_proc_event 14531 procEx 2 (crit)",
+      "events": ["WHITE", "YELLOW"], "require": ["TAKEN_CRIT"], "chance": 100, "action": "APPLY_AURA_SELF",
+      "aura": "focused_casting"
+    },
+    {
+      "key": "touch_of_weakness", "_doc": "19266: ProcFlags 40 (melee swing or ability taken), 1 charge -> 28598 -> 19254 on the attacker",
+      "events": ["WHITE", "YELLOW"], "require": ["TAKE_DAMAGE"], "chance": 100, "action": "TRIGGER_SPELL",
+      "spell": "tow_strike"
+    },
+    {
+      "key": "inner_focus_consume", "_doc": "the list that spends Inner Focus (never fires itself): the priest spells in its SPELLMOD_COST / CRITICAL_CHANCE class masks",
+      "events": [],
+      "spells": ["shadow_word_pain", "mind_blast", "mind_flay", "vampiric_embrace", "devouring_plague", "psychic_scream",
+                 "silence", "power_word_shield", "renew", "flash_heal", "greater_heal", "dispel_magic", "inner_fire",
+                 "touch_of_weakness", "shadowform"]
+    }
+  ],
+  "talents": [
+    {"name": "Unbreakable Will", "rank": "5/5", "mods": [], "_doc": "passive talent_unbreakable_will"},
+    {"name": "Improved Power Word: Fortitude", "rank": "2/2", "mods": [], "_doc": "loadout buff 54 x 1.3 = 70 Stamina"},
+    {"name": "Improved Power Word: Shield", "rank": "3/3", "mods": [], "_doc": "pws_aura value 942 x 1.15 = 1083 (folded)"},
+    {"name": "Martyrdom", "rank": "2/2", "mods": [], "_doc": "the martyrdom proc"},
+    {"name": "Inner Focus", "rank": "1/1", "mods": []},
+    {"name": "Meditation", "rank": "2/3", "mods": [], "_doc": "loadout regen_interrupt_pct 10"},
+    {"name": "Improved Inner Fire", "rank": "3/3", "mods": [], "_doc": "inner_fire_buff 1395 x 1.3 = 1813 (folded)"},
+    {"name": "Blackout", "rank": "5/5", "mods": []},
+    {"name": "Improved Shadow Word: Pain", "rank": "2/2", "_doc": "15317: duration +6 s = 2 more ticks of 142 (coef 0.167 each)",
+     "mods": [{"aura": "swp_dot", "field": "duration_ms", "add": 6000},
+              {"aura": "swp_dot", "field": "effects.0.value", "add": 284},
+              {"aura": "swp_dot", "field": "effects.0.coef", "add": 0.334}]},
+    {"name": "Shadow Focus", "rank": "3/5", "mods": [], "_doc": "loadout spell_hit_school shadow 6 (SPELLMOD_RESIST_MISS_CHANCE)"},
+    {"name": "Improved Psychic Scream", "rank": "2/2", "mods": [{"spell": "psychic_scream", "field": "cooldown_ms", "add": -4000}]},
+    {"name": "Improved Mind Blast", "rank": "2/5", "mods": [{"spell": "mind_blast", "field": "cooldown_ms", "add": -1000}]},
+    {"name": "Mind Flay", "rank": "1/1", "mods": []},
+    {"name": "Shadow Reach", "rank": "3/3", "_doc": "17325: +20 % range, family mask 0x2808000 = SW:P, Mind Flay, Devouring Plague (not Mind Blast)",
+     "mods": [{"spells": ["shadow_word_pain", "mind_flay", "devouring_plague"], "field": "range.1", "mul": 1.2}]},
+    {"name": "Shadow Weaving", "rank": "5/5", "mods": []},
+    {"name": "Silence", "rank": "1/1", "mods": []},
+    {"name": "Vampiric Embrace", "rank": "1/1", "mods": []},
+    {"name": "Improved Vampiric Embrace", "rank": "2/2", "mods": [], "_doc": "vampiric_embrace_debuff value 20 + 10 (folded)"},
+    {"name": "Darkness", "rank": "5/5", "_doc": "15310: SPELLMOD_DAMAGE +10 % on the shadow spells (all effects of Mind Blast and Devouring Plague, the DoTs of SW:P and Mind Flay, Touch of Weakness damage)",
+     "mods": [{"spells": ["mind_blast", "devouring_plague", "shadow_word_pain", "mind_flay", "tow_strike"], "field": "dmg_mult", "mul": 1.1}]},
+    {"name": "Shadowform", "rank": "1/1", "mods": []},
+    {"name": "Gloves 22869 (23043)", "rank": "item", "mods": [], "_doc": "mind_blast pushback_red_pct 50 (in the spell)"},
+    {"name": "Rank 10 set 4 pc", "rank": "set", "_doc": "Psychic Scream duration +1 s (ItemSet 540, med confidence: spec 2.4)",
+     "mods": [{"aura": "psychic_scream_fear", "field": "duration_ms", "add": 1000}]}
+  ],
+  "loadout": {
+    "race": "undead",
+    "_doc": "spec 2.5: base stats player_levelstats / player_classlevelstats (level 60 Undead priest); gear item_template totals (Rank 10 set 540 + blues of spec 2.4)",
+    "base": {"hp": 1387, "mana": 1436, "str": 34, "agi": 38, "sta": 51, "int": 118, "spi": 130},
+    "items": [
+      {"name": "Rank 10 set + pre-raid blues (spec 2.4), 2 pc +23 spell power, 6 pc +20 Stamina",
+       "stats": {"stamina": 156, "intellect": 129, "spirit": 16, "spell_power": 262, "spell_power_shadow": 53,
+                 "armor": 827, "mp5": 24, "spell_hit_pct": 1}},
+      {"name": "Shadow Resistance (Undead racial 20579, +10)", "stats": {"resist_shadow": 10}}
+    ],
+    "buffs": [
+      {"name": "Power Word: Fortitude R6 (Improved 2/2)", "stamina": 70},
+      {"name": "Shadow Protection R3", "resist_shadow": 60}
+    ],
+    "spell_hit_school": {"shadow": 6},
+    "regen_interrupt_pct": 10,
+    "weapon": {"min": 69, "max": 129, "speed": 2.4, "type": "1h", "kind": "mace"},
+    "weapon_skill": 300
+  }
+}

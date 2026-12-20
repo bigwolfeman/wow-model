@@ -137,6 +137,11 @@ static void unit_init(DuelSim* s, Env* e, int i) {
     u.free_cast = -1;
     u.heal_done_mult = 1.0f;
     for (int s2 = 0; s2 < DUEL_N_SCHOOLS; ++s2) u.dmg_taken_all[s2] = 1.0f;
+    for (int s2 = 0; s2 < DUEL_N_SCHOOLS; ++s2) u.school_done_mult[s2] = 1.0f;   /* ABI 17 */
+    u.wand_spell = -1;
+    u.wand_target = -1;
+    u.channel_tgt_aura = -1;
+    u.channel_tgt = -1;
 }
 
 static void env_reset_finish(DuelSim* s, Env* e);
@@ -149,6 +154,8 @@ static void env_reset_episode(DuelSim* s, Env* e) {
     e->winner = -1;
     e->end_reason = 0;
     e->n_proj = 0;
+    e->pend_n = 0;          /* ABI 17: decisions in flight belong to the old episode */
+    e->pend_head = 0;
     e->episode++;
     e->arena = cfg.mode == MODE_ARENA;
     e->n_units = units_of(s);
@@ -281,6 +288,11 @@ static void env_reset_finish(DuelSim* s, Env* e) {
                 u.seen_hp[j] = o.max_hp > 0.0f ? o.hp / o.max_hp : 0.0f;
             }
     }
+    /* ABI 17, vanilla: the 2 s regen timer of each player runs from its login, not from the duel start: a random
+     * phase (only drawn under RF_REGEN_TICKS) */
+    if ((s->r.g.rule_flags & RF_REGEN_TICKS) && s->r.g.regen_tick_ms > cfg.tick_ms)
+        for (int i = 0; i < e->n_units; ++i)
+            e->u[i].regen_ms = rng_int(e, 0, s->r.g.regen_tick_ms / cfg.tick_ms - 1) * cfg.tick_ms;
     e->n_decisions = 0;
     e->gates_open = 0;
     e->ev_head = 0;
@@ -638,6 +650,17 @@ static void apply_decision(Ctx& c, int i, const int32_t* a) {
     }
 }
 
+/* ABI 17: the tick at which a decision made now takes effect: now + input_delay_ms, up to the next server_tick_ms grid
+ * point (WORLD_SLEEP_CONST, WorldRunnable.cpp:32: each world loop handles the packets that arrived meanwhile) */
+static int64_t decision_due_tick(const DuelSim* s, const Env* e) {
+    const DuelGlobals& g = s->r.g;
+    const int64_t tm = s->cfg.tick_ms;
+    if (g.input_delay_ms <= 0 && g.server_tick_ms <= 0) return (int64_t)e->tick;
+    int64_t ms = (int64_t)e->tick * tm + (g.input_delay_ms > 0 ? g.input_delay_ms : 0);
+    if (g.server_tick_ms > 0) ms = (ms + g.server_tick_ms - 1) / g.server_tick_ms * g.server_tick_ms;
+    return (ms + tm - 1) / tm;
+}
+
 void env_decide(DuelSim* s, Env* e, const int32_t* actions) {
     Ctx c{s, e, &s->r};
     const int A = act_width_of(s);
@@ -664,10 +687,33 @@ void env_decide(DuelSim* s, Env* e, const int32_t* actions) {
             act[i][2] = e->act[i][2];
         }
     }
+    /* ABI 17 input delay: the decision's packets reach the server input_delay_ms later and are handled at the next
+     * world tick (server_tick_ms grid). Without either it applies at once, as before. */
+    const int64_t due = decision_due_tick(s, e);
+    if (due > (int64_t)e->tick) {
+        const int slot = (e->pend_head + e->pend_n) % DUEL_PEND_MAX;
+        e->pend_tick[slot] = (int32_t)due;
+        memcpy(e->pend_act[slot], act, sizeof act);
+        e->pend_n++;
+        return;
+    }
     /* Random order per decision so no slot always acts first. */
     int order[DUEL_MAX_UNITS];
     unit_order(e, order);
     for (int k = 0; k < e->n_units; ++k) apply_decision(c, order[k], act[order[k]]);
+}
+
+/* ABI 17: the decisions whose packets have arrived by this tick, oldest first, before anything else in the tick
+ * (World::UpdateSessions runs before the map update in each world loop, World.cpp:1763) */
+static void apply_pending(Ctx& c) {
+    Env* e = c.e;
+    while (e->pend_n > 0 && e->pend_tick[e->pend_head] <= (int32_t)e->tick) {
+        int order[DUEL_MAX_UNITS];
+        unit_order(e, order);
+        for (int k = 0; k < e->n_units; ++k) apply_decision(c, order[k], e->pend_act[e->pend_head][order[k]]);
+        e->pend_head = (e->pend_head + 1) % DUEL_PEND_MAX;
+        e->pend_n--;
+    }
 }
 
 /* ---- tick ------------------------------------------------------------------------- */
@@ -795,7 +841,20 @@ static void regen(Ctx& c, int i, int32_t dt) {
     if (!unit_alive(u)) return;
     const DuelClassDef& k = c.r->classes[u.cls];
     const DuelGlobals& g = c.r->g;
-    if (k.power_type == POWER_MANA) {
+    if (k.power_type == POWER_MANA && (g.rule_flags & RF_REGEN_TICKS)) {
+        /* ABI 17, vanilla: Player::RegenerateAll each time m_regenTimer reaches 2000 ms (Entities/Player.cpp:1536-1539);
+         * Player::Regenerate(POWER_MANA) (Player.cpp:2508-2520) adds uint32(rate * uint32(diff / 1000)), the rate per
+         * second from Player::UpdateManaRegen (StatSystem.cpp:557-575), the interrupted rate while the last mana use is
+         * under 5 s old (IsUnderLastManaUseEffect). The class sheet holds both rates x 5 (mp5). */
+        u.regen_ms += dt;
+        if (g.regen_tick_ms > 0 && u.regen_ms >= g.regen_tick_ms) {
+            const int32_t diff = u.regen_ms / 100 * 100;
+            u.regen_ms = 0;
+            const float rate = ((u.fsr_ms < g.fsr_ms) ? k.mp5_casting : k.mp5_not_casting) / 5.0f;
+            u.power += (float)(uint32_t)(rate * (float)(uint32_t)((float)diff / 1000.0f));
+            if (u.power > u.max_power) u.power = u.max_power;
+        }
+    } else if (k.power_type == POWER_MANA) {
         /* Player::Regenerate runs every update; mana is an integer, the fraction is carried.
          * Inside the five-second rule while now - lastManaUse < 5000 (Unit.cpp:13264). */
         float mp5 = (u.fsr_ms > g.fsr_ms) ? k.mp5_not_casting : k.mp5_casting;
@@ -878,22 +937,30 @@ void env_tick(DuelSim* s, Env* e) {
         arena_gates_open(c);
         e->gates_open = 1;
     }
+    if (e->pend_n > 0) apply_pending(c);   /* ABI 17 */
+    /* ABI 17: with a map update interval longer than the tick, the units update only every map_update_ms, by that
+     * much (Map::Update, the diff of MapManager's timer); client movement still runs every tick */
+    const int32_t mu = s->r.g.map_update_ms;
+    const bool map_tick = mu <= dt || ((int64_t)e->tick * dt) % mu == 0;
+    const int32_t udt = mu > dt ? mu : dt;
+    const float udts = (float)udt / 1000.0f;
     /* AzerothCore Map::Update: every session's packets first (movement here; cast requests were
      * handled by env_decide), then each player's whole update, one after the other in random
      * order (Map.cpp:441-489): spell queue, cast bar, spells in flight, auras, timers, spline
      * movement, melee swing, regen (PlayerUpdates.cpp:53-330, Unit.cpp:510-646). */
     for (int k = 0; k < n; ++k) move_unit(c, order[k], dts, false);
     orbs_update(c, dt);
-    for (int k = 0; k < n; ++k) {
+    for (int k = 0; k < n && map_tick; ++k) {
         int i = order[k];
         process_queue(c, i);
-        cast_update(c, i, dt);
-        proj_update(c, i, dt);
-        auras_update(c, i, dt);
-        timers(c, i, dt);
-        move_unit(c, i, dts, true);
-        swing_update(c, i, dt);
-        regen(c, i, dt);
+        cast_update(c, i, udt);
+        if (s->r.g.rule_flags) wand_update(c, i, udt);   /* ABI 17: Unit::_UpdateAutoRepeatSpell after the cast */
+        proj_update(c, i, udt);
+        auras_update(c, i, udt);
+        timers(c, i, udt);
+        move_unit(c, i, udts, true);
+        swing_update(c, i, udt);
+        regen(c, i, udt);
     }
     if (e->arena) {   /* a team is out when all of its members are dead (ABI 13 arena_first_death: at its first death) */
         if ((int64_t)e->tick * dt >= s->cfg.countdown_ms) arena_play_time(c, dt);
@@ -1123,7 +1190,8 @@ DUEL_API int32_t duel_describe_enums(char* buf, int32_t len) {
     F(ClassDef, energy_regen) F(ClassDef, stealth_level) F(ClassDef, detect_level)               \
     F(ClassDef, stun_dur_mult) F(ClassDef, stance_rage_keep) F(ClassDef, oh_normalized_speed)    \
     F(ClassDef, pad5) F(ClassDef, healer) F(ClassDef, vs_healer_from) F(ClassDef, vs_healer_to)  \
-    F(ClassDef, weapon_skill) F(ClassDef, defense_skill) F(ClassDef, resist)                     \
+    F(ClassDef, weapon_skill) F(ClassDef, defense_skill) F(ClassDef, resist) F(ClassDef, spell_hit_school) \
+    F(ClassDef, spell_power_school)                                                              \
     F(Globals, melee_range) F(Globals, melee_leeway) F(Globals, combat_reach) F(Globals, run_speed) \
     F(Globals, back_speed) F(Globals, charge_speed) F(Globals, gcd_min_ms) F(Globals, pushback_ms) \
     F(Globals, max_pushbacks) F(Globals, dr_reset_ms) F(Globals, dr_mult) F(Globals, spell_miss_base) \
@@ -1145,6 +1213,7 @@ DUEL_API int32_t duel_describe_enums(char* buf, int32_t len) {
     F(Globals, rule_flags) F(Globals, skill_factor) F(Globals, resist_skill) F(Globals, resist_cap_pct) \
     F(Globals, pushback_step_ms) F(Globals, pushback_min_ms) F(Globals, server_tick_ms)          \
     F(Globals, map_update_ms) F(Globals, session_latency_ms) F(Globals, obs_hp_norm)             \
+    F(Globals, input_delay_ms)                                                                    \
     F(Ruleset, n_spells) F(Ruleset, n_auras) F(Ruleset, n_procs) F(Ruleset, n_classes)           \
     F(Ruleset, g) F(Ruleset, spells) F(Ruleset, auras) F(Ruleset, procs) F(Ruleset, classes)     \
     F(Config, num_envs) F(Config, num_threads) F(Config, tick_ms) F(Config, frame_skip)          \
@@ -1217,6 +1286,16 @@ static int validate(const DuelRuleset* r, const DuelConfig* cfg, char* err, int3
         return fail(err, errlen, "tick_ms/frame_skip/max_ticks must be >= 1");
     if (decisions_in_ms(*cfg, DUEL_HP_WINDOW_MAX_MS) >= DUEL_HP_HIST)
         return fail(err, errlen, "tick_ms * frame_skip too short: the 3 s health history does not fit DUEL_HP_HIST");
+    {   /* ABI 17: the server grid and the input delay */
+        const DuelGlobals& g = r->g;
+        if (g.server_tick_ms < 0 || g.map_update_ms < 0 || g.input_delay_ms < 0 || g.session_latency_ms < 0)
+            return fail(err, errlen, "globals: server_tick_ms / map_update_ms / input_delay_ms / session_latency_ms < 0");
+        if ((g.server_tick_ms > 0 && g.server_tick_ms % cfg->tick_ms) || (g.map_update_ms > cfg->tick_ms && g.map_update_ms % cfg->tick_ms))
+            return fail(err, errlen, "globals: server_tick_ms and map_update_ms must be multiples of tick_ms");
+        const int64_t span = (int64_t)cfg->tick_ms * cfg->frame_skip;
+        const int64_t lag = (int64_t)g.input_delay_ms + g.server_tick_ms + cfg->tick_ms;
+        if (lag / span + 1 >= DUEL_PEND_MAX) return fail(err, errlen, "globals: input_delay_ms too long for DUEL_PEND_MAX");
+    }
     if (cfg->mode == MODE_ARENA && cfg->team_size != 0 && cfg->team_size != 2 && cfg->team_size != 3)
         return fail(err, errlen, "team_size must be 2 or 3 (0 = 2)");
     for (int i = 0; i < r->n_spells; ++i) {

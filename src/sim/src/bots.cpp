@@ -1,14 +1,16 @@
 /* bots.cpp — scripted ("handwritten") policies used for validation, as
  * baselines and as training opponents. Bots see the full state (they are
  * test fixtures, not agents). Spells are found by their 3.3.5a spell ids
- * (all ranks), so a ruleset change of rank keeps them working. */
+ * (all ranks), so a ruleset change of rank keeps them working. ABI 17: the
+ * lists also hold the 1.12.1 ids of the vanilla1121 kits (no 3.3.5a kit uses
+ * them, so the wotlk335 bots are unchanged). */
 #include "internal.h"
 
 static const int ID_CHARGE[] = {100, 6178, 11578};
 static const int ID_MS[] = {12294, 21551, 21552, 21553, 25248, 30330, 47485, 47486};
 static const int ID_REND[] = {772, 6546, 6547, 6548, 11572, 11573, 11574, 25208, 46845, 47465};
-static const int ID_HAMSTRING[] = {1715};
-static const int ID_OVERPOWER[] = {7384};
+static const int ID_HAMSTRING[] = {1715, 7373};
+static const int ID_OVERPOWER[] = {7384, 11585};
 static const int ID_FROSTBOLT[] = {116, 205, 837, 7322, 8406, 8407, 8408, 10179, 10180, 10181,
                                    25304, 27071, 27072, 38697, 42841, 42842};
 static const int ID_ICE_LANCE[] = {30455, 42913, 42914};
@@ -17,9 +19,9 @@ static const int ID_BLINK[] = {1953};
 static const int ID_FOF_BUFF[] = {44544};
 static const int ID_PIERCING_HOWL[] = {12323};
 /* ABI 5 kits */
-static const int ID_PVP_TRINKET[] = {42292};
-static const int ID_HEROIC_STRIKE[] = {47450, 47449};
-static const int ID_EXECUTE[] = {47471, 47470};
+static const int ID_PVP_TRINKET[] = {42292, 5579, 23276};   /* + the vanilla Insignias */
+static const int ID_HEROIC_STRIKE[] = {47450, 47449, 11567};
+static const int ID_EXECUTE[] = {47471, 47470, 20662};
 static const int ID_BLADESTORM[] = {46924};
 static const int ID_BERSERKER_RAGE[] = {18499};
 static const int ID_ICE_BLOCK[] = {45438};
@@ -47,22 +49,22 @@ static const int ID_SHADOWSTEP[] = {36554};
 static const int ID_PREMEDITATION[] = {14183};
 /* ABI 9: arena team play */
 static const int ID_COUNTERSPELL[] = {2139};
-static const int ID_PUMMEL[] = {6552};
+static const int ID_PUMMEL[] = {6552, 6554};
 static const int ID_POLYMORPH[] = {118, 12824, 12825, 12826, 28271, 28272, 61305, 61721, 61780};
 static const int ID_SAP[] = {6770, 2070, 11297, 51724};
 static const int ID_INTIMIDATING_SHOUT[] = {5246};
 /* ABI 11: the Discipline priest and the counters */
-static const int ID_PWS[] = {48066, 48065};
+static const int ID_PWS[] = {48066, 48065, 10901};
 static const int ID_PENANCE[] = {53007, 47540};
-static const int ID_FLASH_HEAL[] = {48071, 48070};
-static const int ID_RENEW[] = {48068, 48067};
+static const int ID_FLASH_HEAL[] = {48071, 48070, 10917};
+static const int ID_RENEW[] = {48068, 48067, 10929};
 static const int ID_DESPERATE_PRAYER[] = {48173, 48172};
 static const int ID_PAIN_SUPPRESSION[] = {33206};
 static const int ID_POWER_INFUSION[] = {10060};
 static const int ID_INNER_FOCUS[] = {14751};
 static const int ID_SMITE[] = {48123, 48122};
 static const int ID_HOLY_FIRE[] = {48135, 48134};
-static const int ID_SWP[] = {48125, 48124};
+static const int ID_SWP[] = {48125, 48124, 10894};
 static const int ID_FEAR_WARD[] = {6346};
 static const int ID_PSYCHIC_SCREAM[] = {10890};
 static const int ID_DISPEL_MAGIC[] = {988, 527};
@@ -70,12 +72,30 @@ static const int ID_MASS_DISPEL[] = {32375};
 static const int ID_SHADOWFIEND[] = {34433};
 static const int ID_SWD[] = {48158, 48157};
 static const int ID_WEAKENED_SOUL[] = {6788};
-static const int ID_PWS_AURA[] = {48066, 48065};
+static const int ID_PWS_AURA[] = {48066, 48065, 10901};
 static const int ID_FEAR_WARD_AURA[] = {6346};
 static const int ID_SPELLSTEAL[] = {30449};
 static const int ID_GOUGE[] = {1776};
 static const int ID_HAMSTRING_AURA[] = {1715};
 static const int ID_ARCANE_TORRENT[] = {28730, 25046};
+/* ABI 17: the vanilla 1.12.1 Shadow Priest (data/rules/vanilla1121/priest_shadow.json) */
+static const int ID_MIND_BLAST[] = {8092, 8102, 8103, 8104, 8105, 8106, 10945, 10946, 10947};
+static const int ID_MIND_FLAY[] = {15407, 17311, 17312, 17313, 17314, 18807};
+static const int ID_VAMPIRIC_EMBRACE[] = {15286};
+static const int ID_DEVOURING_PLAGUE[] = {2944, 19276, 19277, 19278, 19279, 19280};
+static const int ID_SHOOT[] = {5019};
+static const int ID_SHADOWFORM[] = {15473};
+static const int ID_WOTF[] = {7744};
+static const int ID_INNER_FIRE[] = {588, 7128, 602, 1006, 10951, 10952};
+static const int ID_TOUCH_OF_WEAKNESS[] = {2652, 19261, 19262, 19264, 19265, 19266};
+static const int ID_GREATER_HEAL[] = {2060, 10963, 10964, 10965};
+/* ABI 17: the vanilla 1.12.1 Arms Warrior (data/rules/vanilla1121/warrior_arms.json) */
+static const int ID_INTERCEPT[] = {20252, 20616, 20617};
+static const int ID_WHIRLWIND[] = {1680};
+static const int ID_BLOODRAGE[] = {2687};
+static const int ID_BLOOD_FURY[] = {20572};
+static const int ID_BERSERKER_STANCE[] = {2458};
+static const int ID_RECKLESSNESS[] = {1719};
 
 #define NIDS(a) (int)(sizeof(a) / sizeof((a)[0]))
 #define SP_OF(s, sp) ((s)->r.spells[sp])
@@ -225,6 +245,62 @@ static void warrior_bot(BotCtx& b, int32_t out[3]) {
     if (b.usable(ms)) { out[0] = ms + 1; return; }
     const AuraInst* rd = aura_of(b.s, en, ID_REND, NIDS(ID_REND), b.a);
     if (!rd && b.usable(rend)) { out[0] = rend + 1; return; }
+}
+
+/* ABI 17: the vanilla Arms Warrior against a caster (duel only). Charge at the start (out of combat), then Berserker
+ * Stance (Tactical Mastery keeps 25 rage) for Intercept, Pummel and Berserker Rage; the Insignia breaks a long stun.
+ * In melee: Berserker Rage before the fear, Pummel a cast, Execute, Mortal Strike, Hamstring upkeep, Whirlwind,
+ * Heroic Strike with spare rage, Bloodrage and Blood Fury on cooldown, Recklessness when the target is below half
+ * health, Intimidating Shout to stop a heal. Overpower and Rend need Battle Stance: the bot does not dance back. */
+static void vanilla_warrior_bot(BotCtx& b, int32_t out[3]) {
+    const DuelSim* s = b.s;
+    const Unit& me = b.e->u[b.a];
+    const int tgt = me.target;
+    const Unit& en = b.e->u[tgt];
+    const float d = unit_dist(me, en);
+    out[0] = 0;
+    out[1] = d > 3.5f ? MV_FWD : MV_NONE;
+    out[2] = FC_TARGET;
+    if (me.charging) { out[1] = MV_NONE; return; }
+#define WS(name) slot_of(s, me.cls, ID_##name, NIDS(ID_##name))
+    const int ch = WS(CHARGE), icp = WS(INTERCEPT), ms = WS(MS), ham = WS(HAMSTRING), howl = WS(PIERCING_HOWL);
+    const int hst = WS(HEROIC_STRIKE), ex = WS(EXECUTE), ww = WS(WHIRLWIND), pum = WS(PUMMEL), shout = WS(INTIMIDATING_SHOUT);
+    const int br = WS(BERSERKER_RAGE), blood = WS(BLOODRAGE), fury = WS(BLOOD_FURY), zerk = WS(BERSERKER_STANCE);
+    const int reck = WS(RECKLESSNESS), tr = WS(PVP_TRINKET);
+#undef WS
+    if (unit_loc(me)) {
+        if (max_root_remaining(s, me) > 2000 && b.usable(tr)) { out[0] = tr + 1; return; }
+        return;
+    }
+    if (return_to_flag(b.e, b.a, out)) return;
+    if ((int64_t)b.e->tick * s->cfg.tick_ms < s->cfg.countdown_ms) {   /* countdown: sit in charge range */
+        out[1] = d > 20.0f ? MV_FWD : (d < 14.0f ? MV_BACK : MV_NONE);
+        return;
+    }
+    if (b.usable(ch)) { out[0] = ch + 1; return; }
+    const bool zerk_on = me.stance == 2;
+    const bool melee = in_melee_range(b.c, b.a, tgt);
+    const bool caster_busy = en.cast_spell >= 0;
+    /* Berserker Stance once the charge is spent (or in combat): it holds every tool used below */
+    if (!zerk_on && !b.usable(ch) && b.usable(zerk)) { out[0] = zerk + 1; return; }
+    if (!melee) {
+        if (d >= 8.0f && b.usable(icp)) { out[0] = icp + 1; return; }
+        if (d < 10.0f && !(en.state & US_SNARED) && !(en.state & US_ROOTED) && b.usable(howl)) { out[0] = howl + 1; return; }
+        if (me.combat_ms < 5000 && me.power < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
+        return;
+    }
+    if (caster_busy && b.usable(pum)) { out[0] = pum + 1; return; }
+    if (b.usable(br)) { out[0] = br + 1; return; }   /* before the next Psychic Scream */
+    if (me.power < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
+    if (b.usable(fury)) { out[0] = fury + 1; return; }
+    if (en.hp < 0.5f * en.max_hp && b.usable(reck)) { out[0] = reck + 1; return; }
+    if (b.usable(ex)) { out[0] = ex + 1; return; }
+    if (caster_busy && en.hp < 0.6f * en.max_hp && b.usable(shout)) { out[0] = shout + 1; return; }
+    if (b.usable(ms)) { out[0] = ms + 1; return; }
+    const AuraInst* hs = aura_of(s, en, ID_HAMSTRING, NIDS(ID_HAMSTRING), b.a);
+    if ((!hs || hs->remaining_ms < 3000) && !(en.state & US_ROOTED) && b.usable(ham)) { out[0] = ham + 1; return; }
+    if (me.power >= 45.0f && b.usable(ww)) { out[0] = ww + 1; return; }
+    if (me.power >= 60.0f && me.next_swing < 0 && b.usable(hst)) { out[0] = hst + 1; return; }
 }
 
 static void mage_bot(BotCtx& b, int32_t out[3]) {
@@ -944,6 +1020,65 @@ static void priest_bot(BotCtx& b, int32_t out[DUEL_N_ACT_ARENA]) {
     }
 }
 
+/* ABI 17: the vanilla Shadow Priest (duel only). It starts in Shadowform with Inner Fire and Touch of Weakness up
+ * (passives). Order: break loss of control (Will of the Forsaken for fear and cower, the Insignia for a long stun),
+ * Power Word: Shield when the warrior is close or health drops, Psychic Scream when he reaches melee, leave the form
+ * to heal only while he is held, keep Vampiric Embrace / Shadow Word: Pain / Devouring Plague up, Mind Blast while he
+ * is held or far, Mind Flay to snare him, kite when nothing else is ready, else the wand. */
+static void shadow_priest_bot(BotCtx& b, int32_t out[DUEL_N_ACT_ARENA]) {
+    DuelSim* s = b.s;
+    Env* e = b.e;
+    Unit& me = e->u[b.a];
+    out[0] = 0;
+    out[1] = MV_NONE;
+    out[2] = FC_TARGET;
+    const int tgt = me.target;
+    if (tgt < 0) return;
+    const Unit& en = e->u[tgt];
+    const float d = unit_dist(me, en);
+#define SPS(name) slot_of(s, me.cls, ID_##name, NIDS(ID_##name))
+    const int swp = SPS(SWP), mb = SPS(MIND_BLAST), mf = SPS(MIND_FLAY), ve = SPS(VAMPIRIC_EMBRACE);
+    const int dp = SPS(DEVOURING_PLAGUE), shoot = SPS(SHOOT), scream = SPS(PSYCHIC_SCREAM), pws = SPS(PWS);
+    const int fh = SPS(FLASH_HEAL), form = SPS(SHADOWFORM), wotf = SPS(WOTF), tr = SPS(PVP_TRINKET);
+    const int inner = SPS(INNER_FIRE), tow = SPS(TOUCH_OF_WEAKNESS);
+#undef SPS
+    if (return_to_flag(e, b.a, out)) return;
+    if ((int64_t)e->tick * s->cfg.tick_ms < s->cfg.countdown_ms) {   /* countdown: stand just outside charge range */
+        out[1] = d < 26.0f ? MV_BACK : (d > 30.0f ? MV_FWD : MV_NONE);
+        return;
+    }
+    if (unit_loc(me)) {
+        if (press_at(b, b.a, wotf, out)) return;   /* usable on fear and on the cower (a stun aura with mechanic fear) */
+        if (max_root_remaining(s, me) > 2000 && press_at(b, b.a, tr, out)) return;
+        if ((me.state & US_FEARED) && cc_left(s, me) > 2500 && press_at(b, b.a, tr, out)) return;
+        return;
+    }
+    if (me.cast_spell >= 0) return;   /* keep casting / channeling */
+    const bool held = cc_left(s, en) > 600 || (en.state & US_ROOTED);
+    const bool in_form = aura_of(s, me, ID_SHADOWFORM, NIDS(ID_SHADOWFORM), b.a) != nullptr;
+    const bool close = d < 8.0f;
+    if (!aura_of(s, me, ID_PWS_AURA, NIDS(ID_PWS_AURA), -1) && !aura_of(s, me, ID_WEAKENED_SOUL, NIDS(ID_WEAKENED_SOUL), -1) &&
+        (close || hp_of(me) < 0.8f) && press_at(b, b.a, pws, out)) return;
+    if (close && !held && press_at(b, tgt, scream, out)) return;
+    if (!in_form) {   /* out of form only to heal while the warrior is held */
+        if (held && hp_of(me) < 0.7f && press_at(b, b.a, fh, out)) return;
+        if (press_at(b, b.a, form, out)) return;
+    } else if (held && hp_of(me) < 0.4f && cc_left(s, en) > 2500 && hp_of(en) > 0.3f && press_at(b, b.a, form, out)) {
+        return;   /* cancel Shadowform for a Flash Heal */
+    }
+    if (!aura_of(s, en, ID_VAMPIRIC_EMBRACE, NIDS(ID_VAMPIRIC_EMBRACE), b.a) && press_at(b, tgt, ve, out)) return;
+    if (!aura_of(s, en, ID_SWP, NIDS(ID_SWP), b.a) && press_at(b, tgt, swp, out)) return;
+    if (press_at(b, tgt, dp, out)) return;
+    if ((held || d > 12.0f) && press_at(b, tgt, mb, out)) return;
+    if (!held && d <= 24.0f && !(en.state & US_SNARED) && press_at(b, tgt, mf, out)) return;
+    if (!close && !aura_of(s, me, ID_INNER_FIRE, NIDS(ID_INNER_FIRE), b.a) && press_at(b, b.a, inner, out)) return;
+    if (!close && !aura_of(s, me, ID_TOUCH_OF_WEAKNESS, NIDS(ID_TOUCH_OF_WEAKNESS), b.a) && press_at(b, b.a, tow, out)) return;
+    if (d < 10.0f && !held) { kite_move(e, b.a, out); return; }
+    if (me.wand_spell < 0 && press_at(b, tgt, shoot, out)) return;
+    if (me.wand_spell >= 0) return;   /* standing still keeps the wand going */
+    if (d > 28.0f) out[1] = MV_FWD;
+}
+
 void bot_action(DuelSim* s, Env* e, int agent, int bot, int32_t out[DUEL_N_ACT_ARENA]) {
     out[0] = 0;
     out[1] = MV_NONE;
@@ -951,7 +1086,11 @@ void bot_action(DuelSim* s, Env* e, int agent, int bot, int32_t out[DUEL_N_ACT_A
     BotCtx b{s, e, agent, Ctx{s, e, &s->r}};
     if (bot == BOT_PRIEST) {   /* ABI 11: the scripted Discipline priest picks its own targets */
         if (e->arena) out[3] = target_slot_of(e, agent, e->u[agent].target);
-        if (unit_alive(e->u[agent])) priest_bot(b, out);
+        if (!unit_alive(e->u[agent])) return;
+        /* ABI 17: under the vanilla rules a kit with Mind Blast is the Shadow Priest (duels) */
+        if (!e->arena && s->r.g.rule_flags && slot_of(s, e->u[agent].cls, ID_MIND_BLAST, NIDS(ID_MIND_BLAST)) >= 0)
+            shadow_priest_bot(b, out);
+        else priest_bot(b, out);
         return;
     }
     if (e->arena) {
@@ -967,7 +1106,7 @@ void bot_action(DuelSim* s, Env* e, int agent, int bot, int32_t out[DUEL_N_ACT_A
                                            e->u[e->u[agent].target].y);
     switch (bot) {
     case BOT_RANDOM: random_bot(b, out); break;
-    case BOT_WARRIOR: warrior_bot(b, out); break;
+    case BOT_WARRIOR: if (s->r.g.rule_flags) vanilla_warrior_bot(b, out); else warrior_bot(b, out); break;   /* ABI 17 */
     case BOT_MAGE: mage_bot(b, out); break;
     case BOT_ROGUE: rogue_bot(b, out); break;
     default: break;   /* BOT_IDLE / BOT_NONE: stand still */

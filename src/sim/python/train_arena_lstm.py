@@ -671,7 +671,7 @@ def run(cfg) -> dict:
                          ema_max_batches=int(lg.ema_max_batches)) if lg.enabled else None)
     slots = RecurrentOpponentSlots(make_policy, int(lg.slots) if league else 1, N, np.flatnonzero(kind == 1),
                                    list(range(ts, U)), U, dev)
-    updater = Updater(cfg.rollout.mode, dev)
+    updater = Updater(cfg.rollout.mode, dev, rollout_priority=bool(cfg.rollout.priority_stream))
     actor = pol
     if updater.is_async:
         actor = make_policy()

@@ -427,7 +427,7 @@ def run(cfg) -> dict:
                      ema=float(lg.ema), ema_batch_games=int(lg.ema_batch_games), ema_max_batches=int(lg.ema_max_batches))
               if lg.enabled else None)
     slots = OpponentSlots(make_policy, int(lg.slots) if league else 1, N, np.flatnonzero(kind == 1), [1], 2, dev)
-    updater = Updater(cfg.rollout.mode, dev)
+    updater = Updater(cfg.rollout.mode, dev, rollout_priority=bool(cfg.rollout.priority_stream))
     actor = pol
     if updater.is_async:   # the rollout's own copy of the weights (one iteration behind the learner)
         actor = make_policy()

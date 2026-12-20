@@ -291,10 +291,12 @@ static void weapon_range(const Ctx& c, const Unit& u, int hand, float speed, flo
     float wmin = hand ? k.oh_min : k.weapon_min, wmax = hand ? k.oh_max : k.weapon_max;
     bool disarmed = hand ? u.disarm_oh != 0 : (u.state & US_DISARMED) != 0;
     if (disarmed) { wmin = G(c).unarmed_min; wmax = G(c).unarmed_max; }
-    float bonus = unit_ap(c, u) / 14.0f * speed;
+    float bonus = unit_ap(c, u) / 14.0f * speed + u.dmg_done_flat;   /* ABI 17: + flat TOTAL_VALUE (0 under wotlk335) */
     float pct = k.phys_dmg_mult;
     lo = floorf((wmin + bonus) * pct);
     hi = floorf((wmax + bonus) * pct);
+    if (lo < 0.0f) lo = 0.0f;
+    if (hi < lo) hi = lo;
     if (hand) {
         lo = floorf(lo * k.oh_dmg_mult);
         hi = floorf(hi * k.oh_dmg_mult);
@@ -321,11 +323,176 @@ static bool roll_crit(Ctx& c, float chance) {
     return roll_pct(c.e, chance);
 }
 
+/* ---- the vanilla 1.12.1 rules (ABI 17) ---------------------------------------------------------------------------
+ * Switched on by DuelGlobals.rule_flags (RF_*); every branch below is dead under wotlk335 (rule_flags 0), so the 3.3.5a
+ * engine draws the same random numbers and does the same float operations as before. The referee is CMaNGOS Classic
+ * (celguar/mangos-classic 3e0e725, src/game/...; docs/research/vanilla1121-shadow-arms-spec.md). */
+static inline bool RF(const Ctx& c, uint32_t f) { return (c.r->g.rule_flags & f) != 0; }
+
+/* chance_u (shared/Util/Util.h:93): a % as a premultiplied integer, rounded to two decimals */
+static inline uint32_t chance_u(float pct) { return (uint32_t)roundf((pct > 0.0f ? pct : 0.0f) * 100.0f); }
+
+/* SPELL_PARTIAL_RESIST_DISTRIBUTION (Entities/Unit.cpp:78-218 InitSpellPartialResistDistribution): chances x 100 of a
+ * 0 / 25 / 50 / 75 / 100 % resist per whole % of effective resistance, 0 .. 100 */
+static const uint16_t PARTIAL_RESIST[101][5] = {
+    {10000,0,0,0,0}, {9700,200,100,0,0}, {9400,400,200,0,0}, {9000,800,200,0,0}, {8700,1000,300,0,0},
+    {8400,1200,400,0,0}, {8200,1300,400,100,0}, {7900,1500,500,100,0}, {7600,1700,600,100,0}, {7300,1900,700,100,0},
+    {6900,2300,700,100,0}, {6600,2500,800,100,0}, {6300,2700,900,100,0}, {6000,2900,1000,100,0},
+    {5800,3000,1000,200,0}, {5400,3300,1100,200,0}, {5100,3600,1100,200,0}, {4800,3800,1200,200,0},
+    {4400,4200,1200,200,0}, {4100,4400,1300,200,0}, {3700,4800,1300,200,0}, {3400,5000,1400,200,0},
+    {3100,5200,1500,200,0}, {3000,5200,1500,200,100}, {2800,5300,1500,300,100}, {2500,5500,1600,300,100},
+    {2400,5400,1700,400,100}, {2300,5300,1800,500,100}, {2200,5100,2100,500,100}, {2100,5000,2200,600,100},
+    {2000,4900,2400,600,100}, {1900,4700,2600,700,100}, {1800,4600,2700,800,100}, {1700,4400,3000,800,100},
+    {1600,4300,3100,900,100}, {1500,4200,3200,1000,100}, {1400,4100,3300,1100,100}, {1300,3900,3600,1100,100},
+    {1300,3600,3800,1200,100}, {1200,3500,3900,1300,100}, {1100,3400,4000,1400,100}, {1000,3300,4100,1500,100},
+    {900,3100,4400,1500,100}, {800,3000,4500,1600,100}, {800,2700,4700,1700,100}, {700,2600,4800,1800,100},
+    {600,2500,4900,1900,100}, {600,2300,5000,1900,200}, {500,2200,5100,2000,200}, {300,2200,5300,2000,200},
+    {200,2100,5400,2100,200}, {200,2000,5300,2200,300}, {200,2000,5100,2200,500}, {200,1900,5000,2300,600},
+    {100,1900,4900,2500,600}, {100,1800,4800,2600,700}, {100,1700,4700,2700,800}, {100,1600,4500,3000,800},
+    {100,1500,4400,3100,900}, {100,1500,4100,3300,1000}, {100,1400,4000,3400,1100}, {100,1300,3900,3500,1200},
+    {100,1200,3800,3600,1300}, {100,1100,3600,3900,1300}, {100,1100,3300,4100,1400}, {100,1000,3200,4200,1500},
+    {100,900,3100,4300,1600}, {100,800,3000,4400,1700}, {100,800,2700,4600,1800}, {100,700,2600,4700,1900},
+    {100,600,2400,4900,2000}, {100,600,2200,5000,2100}, {100,500,2100,5100,2200}, {100,500,1800,5300,2300},
+    {100,400,1700,5400,2400}, {100,300,1600,5500,2500}, {100,300,1500,5300,2800}, {100,200,1500,5200,3000},
+    {0,200,1500,5200,3100}, {0,200,1400,5000,3400}, {0,200,1300,4800,3700}, {0,200,1300,4400,4100},
+    {0,200,1200,4200,4400}, {0,200,1200,3800,4800}, {0,200,1100,3600,5100}, {0,200,1100,3300,5400},
+    {0,200,1000,3000,5800}, {0,100,1000,2900,6000}, {0,100,900,2700,6300}, {0,100,800,2500,6600},
+    {0,100,700,2300,6900}, {0,100,700,1900,7300}, {0,100,600,1700,7600}, {0,100,500,1500,7900},
+    {0,100,400,1300,8200}, {0,0,400,1200,8400}, {0,0,300,1000,8700}, {0,0,200,800,9000}, {0,0,200,400,9400},
+    {0,0,100,200,9700}, {0,0,0,0,10000}
+};
+
+/* the row for an effective resistance of index / 100 %: linear between the whole-% rows, each column rounded
+ * (InitSpellPartialResistDistribution inflates the table to 10001 rows this way) */
+static void partial_resist_row(uint32_t index, uint32_t out[5]) {
+    if (index > 10000) index = 10000;
+    const uint32_t row = index / 100, inter = index % 100;
+    for (int col = 0; col < 5; ++col) {
+        if (row >= 100) { out[col] = PARTIAL_RESIST[100][col]; continue; }
+        const double base = (double)PARTIAL_RESIST[row][col];
+        const int64_t diff = (int64_t)PARTIAL_RESIST[row + 1][col] - (int64_t)PARTIAL_RESIST[row][col];
+        const double v = base + round((double)diff * ((double)inter / 100.0));
+        out[col] = (uint32_t)(v > 0.0 ? v : 0.0);
+    }
+}
+
+/* Unit::CalculateEffectiveMagicResistancePercent (Entities/Unit.cpp:3988-4039) for a player attacker: physical and holy
+ * are never resisted; res / max(attacker max skill, 100) * 100 * 0.75, capped at resist_cap_pct (75). No resistance
+ * penetration exists in this kit; a negative resistance (vulnerability) is not modelled (returns 0). */
+static float eff_resist_pct(const Ctx& c, int ti, int school) {
+    if (school <= SCHOOL_HOLY || school >= DUEL_N_SCHOOLS) return 0.0f;
+    const int32_t res = (int32_t)K(c, c.e->u[ti]).resist[school];
+    if (res <= 0) return 0.0f;
+    const float skill = G(c).resist_skill > 100.0f ? G(c).resist_skill : 100.0f;
+    float pct = ((float)res / skill) * 100.0f;
+    pct *= 0.75f;
+    return pct < G(c).resist_cap_pct ? pct : G(c).resist_cap_pct;
+}
+
+/* SPELL_AURA_MOD_MECHANIC_RESISTANCE (117): the chance % of target ti to resist `spell` by the mechanic of the auras it
+ * applies, the largest over its effects (Unit::CalculateSpellResistChance, Entities/Unit.cpp:4100-4125: spell Mechanic
+ * plus the strongest EffectMechanic). Hardiness 25 vs stun, Unbreakable Will 15 vs stun, fear and silence. */
+static float mech_resist_pct(const Ctx& c, int ti, int spell) {
+    const Unit& t = c.e->u[ti];
+    const DuelSpellDef& sd = SP(c, spell);
+    float best = 0.0f;
+    for (int k = 0; k < sd.n_effects; ++k) {
+        const DuelEffectDef& ef = sd.effects[k];
+        if (ef.target == TGT_SELF || ef.target == TGT_FRIEND) continue;
+        /* the aura's mechanic stands for the spell's (Charge Stun 7922, Silence 15487: Mechanic = the aura's); an
+         * INTERRUPT effect carries MECHANIC_INTERRUPT (Pummel 6554 EffectMechanic2 26) */
+        int32_t m = 0;
+        if (ef.type == EFF_APPLY_AURA && ef.aura >= 0) m = AD(c, ef.aura).mechanic;
+        else if (ef.type == EFF_INTERRUPT) m = MECH_INTERRUPT;
+        if (!m) continue;
+        float r = 0.0f;
+        for (int i = 0; i < t.n_auras; ++i) {
+            const AuraInst& a = t.auras[i];
+            if (a.def < 0) continue;
+            const DuelAuraDef& ad = AD(c, a.def);
+            for (int j = 0; j < ad.n_effects; ++j)
+                if (ad.effects[j].type == AE_MECHANIC_RESIST_PCT && (ad.effects[j].misc & m)) r += a.amount[j];
+        }
+        if (r > best) best = r;
+    }
+    return best;
+}
+
+/* Unit::MagicSpellHitResult (Entities/Unit.cpp:2911-2937) for a player caster: miss and every full resist share ONE die
+ * side (urand(1, 10000) <= chance_u). Miss (Unit::CalculateSpellMissChance, Unit.cpp:3925-3967): spell_miss_base (4,
+ * same level) - spell hit - the school's talent hit (Shadow Focus) - the target's MOD_ATTACKER_SPELL_HIT_CHANCE, at
+ * least spell_miss_min (1 %). A wand shot (SPELL_ATTR_EX3_NORMAL_RANGED_ATTACK) misses like a ranged attack
+ * (CalculateEffectiveMissChance: 5 % + skill difference - hit, floor 1 % for DmgClass MAGIC). Full resists
+ * (CalculateSpellResistChance, Unit.cpp:4079-4125): a binary spell adds the whole effective resistance %, any other the
+ * 100 % column of the partial-resist row, then the mechanic resist chance. Every miss is logged as a resist, like the
+ * 1.12 combat log (SPELL_MISS_RESIST). */
+static int roll_spell_hit_vanilla(Ctx& c, int ui, int ti, int spell) {
+    if (c.e->debug & DBG_FORCE_HIT) return OUT_HIT;
+    const Unit& t = c.e->u[ti];
+    const DuelClassDef& ku = K(c, c.e->u[ui]);
+    const DuelClassDef& kt = K(c, t);
+    const DuelSpellDef& sd = SP(c, spell);
+    const int school = sd.school;
+    float chance;
+    if (sd.flags2 & SF2_AUTO_REPEAT)
+        chance = G(c).melee_miss_base + kt.melee_hit_taken_red + (kt.defense_skill - ku.weapon_skill) * G(c).skill_factor
+                 - ku.melee_hit;
+    else
+        chance = G(c).spell_miss_base - ku.spell_hit - ku.spell_hit_school[school] - t.spell_hit_taken[school];
+    if (chance < G(c).spell_miss_min) chance = G(c).spell_miss_min;
+    if (chance > 100.0f) chance = 100.0f;
+    const float pct = eff_resist_pct(c, ti, school);
+    if (pct > 0.0f) {
+        if (sd.flags2 & SF2_BINARY) chance += pct;
+        else {
+            uint32_t row[5];
+            partial_resist_row((uint32_t)(pct * 100.0f), row);
+            chance += (float)row[4] * 0.01f;
+        }
+    }
+    chance += mech_resist_pct(c, ti, spell);
+    if (chance > 100.0f) chance = 100.0f;
+    const uint32_t cu = chance_u(chance);
+    if (cu > 0 && (uint32_t)rng_int(c.e, 1, 10000) <= cu) return OUT_RESIST;
+    if (t.spell_resist_pct > 0.0f && ((t.spell_resist_mask >> school) & 1u) && roll_pct(c.e, t.spell_resist_pct))
+        return OUT_RESIST;
+    return OUT_HIT;
+}
+
+/* Unit::RollMagicResistanceMultiplierOutcomeAgainst + CalculateDamageAbsorbAndResist (Entities/Unit.cpp:4041-4077,
+ * 2396-2411): the part of a magic hit resisted by school resistance. Binary spells skip it on the direct hit; DoT ticks
+ * of a binary spell use 10 % of the resistance (pre-TBC). One die over the row's 0 / 25 / 50 / 75 % columns (the 100 %
+ * column was the hit roll's). The core returns portion / NUM_SPELL_PARTIAL_RESISTS (5), so the steps are 0, 20, 40 and
+ * 60 % of the damage, not the 25 % steps the enum names; the referee is the core, so the sim does the same. */
+static float partial_resist(Ctx& c, int ti, int school, bool binary, bool dot, float dmg) {
+    if (!RF(c, RF_SPELL_RESIST) || dmg <= 0.0f || (binary && !dot)) return dmg;
+    float pct = eff_resist_pct(c, ti, school);
+    if (pct <= 0.0f) return dmg;
+    if (dot && binary) pct *= 0.1f;
+    const uint32_t index = (uint32_t)(pct * 100.0f);
+    if (!index) return dmg;
+    uint32_t row[5];
+    partial_resist_row(index, row);
+    const uint32_t r = (uint32_t)rng_int(c.e, 1, 10000);
+    uint32_t rolling = 0;
+    int portion = 0;
+    for (int side = 0; side < 5; ++side)
+        if (row[side]) {
+            rolling += row[side];
+            if (r <= rolling) { portion = side; break; }
+        }
+    if (portion > 3) portion = 3;
+    const float mult = (float)portion / 5.0f;
+    const int32_t resisted = (int32_t)((float)(int64_t)dmg * mult);
+    return dmg - (float)resisted;
+}
+
 /* Spell (magic) hit, MagicSpellHitResult for a same-level player:
  * HitChance = (100-base_miss)*100 + int(hit%*100), clamped [100,10000];
  * miss if irand(1,10000) < 10000-HitChance (so 4% nominal = 3.99%). No 1% floor.
  * A spell-resist aura on the target (Cloak of Shadows) then resists the whole spell. */
 static int roll_spell_hit(Ctx& c, int ui, int ti, int spell) {
+    if (RF(c, RF_SPELL_RESIST)) return roll_spell_hit_vanilla(c, ui, ti, spell);   /* ABI 17 */
     if (c.e->debug & DBG_FORCE_HIT) return OUT_HIT;
     const DuelClassDef& k = K(c, c.e->u[ui]);
     int32_t hit = (int32_t)((100.0f - G(c).spell_miss_base) * 100.0f) + (int32_t)(k.spell_hit * 100.0f);
@@ -372,13 +539,41 @@ static MeleeTable melee_table(const Ctx& c, int ui, int ti, bool no_avoid, bool 
     m.parry = (no_avoid || behind || helpless || parry <= 0.0f) ? 0 : (int32_t)(parry * 100.0f) - exp;
     if (m.dodge < 0) m.dodge = 0;
     if (m.parry < 0) m.parry = 0;
+    if (RF(c, RF_MELEE_SKILL)) {
+        /* ABI 17, vanilla (CalculateEffectiveMissChance / DodgeChance / ParryChance, Entities/Unit.cpp:3834-3896,
+         * 3268, 3298): (defense - weapon skill) * 0.04 % on miss, dodge and parry, both skills max(value, max for level)
+         * against a player (Orc 2H axe 305 vs 300); floor 0 for melee; chances as chance_u (rounded) */
+        const float diff = (kt.defense_skill - ku.weapon_skill) * G(c).skill_factor;
+        float vm = G(c).melee_miss_base + kt.melee_hit_taken_red - ku.melee_hit + diff;
+        if (white && ku.oh_speed > 0.0f) vm += ku.dw_miss_pct;
+        m.miss = (int32_t)chance_u(vm < 100.0f ? vm : 100.0f);
+        m.dodge = (no_avoid || behind || helpless) ? 0 : (int32_t)chance_u(dodge + diff);
+        m.parry = (no_avoid || behind || helpless || parry <= 0.0f) ? 0 : (int32_t)chance_u(parry + diff);
+    }
     return m;
 }
 
+/* ABI 17, vanilla: the attack die (Die<>, shared/Util/Util.h:107-131): urand(1, 10000), sides in order, a side with a
+ * chance wins when the roll is <= the running sum. White: miss, dodge, parry, (block, glancing: none against a player,
+ * Unit.cpp:3172), crit, (crushing: NPCs only); yellow (MeleeSpellHitResult, Unit.cpp:2869-2909): miss, resist (the
+ * mechanic resist chance), dodge, parry. */
+static int melee_die_vanilla(Ctx& c, const MeleeTable& m, int32_t resist, int32_t crit) {
+    const int32_t r = rng_int(c.e, 1, 10000);
+    int32_t sum = 0;
+    if (m.miss > 0 && r <= (sum += m.miss)) return OUT_MISS;
+    if (resist > 0 && r <= (sum += resist)) return OUT_RESIST;
+    if (m.dodge > 0 && r <= (sum += m.dodge)) return OUT_DODGE;
+    if (m.parry > 0 && r <= (sum += m.parry)) return OUT_PARRY;
+    if (crit > 0 && r <= (sum += crit)) return OUT_CRIT;
+    return OUT_HIT;
+}
+
 /* Yellow (special) attacks: two-roll system; this is the avoidance roll. */
-static int roll_yellow(Ctx& c, int ui, int ti, bool no_avoid) {
+static int roll_yellow(Ctx& c, int ui, int ti, bool no_avoid, int spell = -1) {
     if (c.e->debug & DBG_FORCE_HIT) return OUT_HIT;
     MeleeTable m = melee_table(c, ui, ti, no_avoid, false);
+    if (RF(c, RF_MELEE_SKILL))
+        return melee_die_vanilla(c, m, spell >= 0 ? (int32_t)chance_u(mech_resist_pct(c, ti, spell)) : 0, 0);
     int32_t r = rng_int(c.e, 0, 10000);   /* urand(0,10000): 10001 outcomes, as in AC */
     int32_t sum = m.miss;
     if (r < sum) return OUT_MISS;
@@ -410,7 +605,8 @@ static float crit_chance(const Ctx& c, int ui, int ti, int spell, bool frozen) {
     const DuelClassDef& ku = K(c, u);
     const DuelSpellDef& sd = SP(c, spell);
     float ch;
-    if (sd.defense == DEF_MELEE || sd.school == SCHOOL_PHYSICAL) ch = ku.melee_crit + u.melee_crit_bonus;
+    if (sd.defense == DEF_MELEE || sd.school == SCHOOL_PHYSICAL || (sd.flags2 & SF2_AUTO_REPEAT))
+        ch = ku.melee_crit + u.melee_crit_bonus;   /* ABI 17: a wand shot crits as a ranged attack (U:3898-3910) */
     else ch = ku.spell_crit + ((frozen && !(sd.flags2 & SF2_PET_AI)) ? ku.spell_crit_vs_frozen : 0.0f) + t.spell_crit_taken_pct;
     ch += sd.crit_bonus + aura_crit_bonus(c, u, spell) + t.crit_taken_bonus;
     if (sd.tgt_aura_crit != 0.0f && tgt_aura_on(c, ui, ti, sd)) ch += sd.tgt_aura_crit;
@@ -452,6 +648,20 @@ static float apply_resilience(const Ctx& c, const Unit& t, float dmg, bool crit)
 
 /* Unit::CalcArmorReducedDamage for a level-80 attacker; the result rounds UP. */
 static float armor_reduce(const Ctx& c, const Unit& u, const Unit& t, float dmg) {
+    if (RF(c, RF_ARMOR_FLOAT)) {
+        /* ABI 17, Unit::CalcArmorReducedDamage (Entities/Unit.cpp:2370-2394): x = 0.1 * armor / (8.5 * attacker level + 40)
+         * (armor_k = 550 at 60), reduction x / (1 + x) capped at 75 %, the damage a float of at least 1 that the caller
+         * truncates. Armor = items * % mods + flat auras (Inner Fire, Sunder Armor), never below 0. */
+        float armor = K(c, t).armor * t.armor_mult + t.armor_flat;
+        if (armor < 0.0f) armor = 0.0f;
+        float x = 0.1f * armor / G(c).armor_k;
+        x = x / (1.0f + x);
+        if (x < 0.0f) x = 0.0f;
+        const float capm = G(c).armor_cap_pct / 100.0f;
+        if (x > capm) x = capm;
+        const float nd = dmg - dmg * x;
+        return floorf(nd > 1.0f ? nd : 1.0f);
+    }
     float armor = K(c, t).armor * t.armor_mult;
     float arp = K(c, u).armor_pen_pct + u.arp_bonus;
     float k = G(c).armor_k;
@@ -512,8 +722,12 @@ static float compute_effect_damage(Ctx& c, int ui, int ti, int spell, const Duel
         float fixed = floorf((roll_points(c, ef.base_min, ef.base_max) + combo_bonus(c, u, ef, cp)) * ku.phys_dmg_mult);
         dmg = floorf((w + fixed) * ef.value);
     } else {
-        float power = (sd.flags & SF_AP_SCALING) ? unit_ap(c, u) : ku.spell_power;
+        float power = (sd.flags & SF_AP_SCALING) ? unit_ap(c, u) : ku.spell_power + ku.spell_power_school[sd.school];
         dmg = roll_points(c, ef.base_min, ef.base_max) + floorf(ef.coef * power) + combo_bonus(c, u, ef, cp);
+        if (physical && u.dmg_done_flat != 0.0f) {   /* ABI 17: MeleeDamageBonusDone DoneFlat (Unit.cpp:7567-7584) */
+            dmg += u.dmg_done_flat;
+            if (dmg < 0.0f) dmg = 0.0f;
+        }
         if (physical) dmg = floorf(dmg * ku.phys_dmg_mult);   /* MeleeDamageBonusDone: physical %-done */
     }
     /* done side: spell-specific talent %, global %, Ice Lance vs frozen, one-cast buffs (Shadowstep) */
@@ -521,6 +735,9 @@ static float compute_effect_damage(Ctx& c, int ui, int ti, int spell, const Duel
     /* ABI 11: a melee pet's swing (the Shadowfiend) is the pet's own: the owner's magic damage % (Focused Power) is not
      * on it */
     if (!physical && !(sd.flags2 & SF2_PET_MELEE)) done *= ku.magic_dmg_mult * (1.0f + u.magic_done_pct / 100.0f);
+    /* ABI 17: Shadowform. Not on a wand shot: a weapon-damage spell takes MOD_DAMAGE_PERCENT_DONE only through the
+     * weapon's physical TOTAL_PCT (MeleeDamageBonusDone, Unit.cpp:7600-7618) */
+    if (u.school_done_mult[sd.school] != 1.0f && !(sd.flags2 & SF2_AUTO_REPEAT)) done *= u.school_done_mult[sd.school];
     if ((sd.flags & SF_TRIPLE_VS_FROZEN) && frozen) done *= 3.0f;
     if ((sd.flags & SF_TORMENT) && (t.state & US_SNARED)) done *= 1.0f + ku.dmg_vs_snared_pct / 100.0f;
     if ((sd.flags2 & SF2_DAZE_BONUS) && !(sd.flags2 & SF2_PET_AI)) {   /* Heroic Strike vs Piercing Howl / Dazed (SWr:922-988) */
@@ -652,6 +869,12 @@ static void break_auras_on_damage(Ctx& c, int ui, int src, int amount) {
         AuraInst& a = u.auras[i];
         if (a.def < 0) continue;
         const DuelAuraDef& ad = AD(c, a.def);
+        if (ad.break_chance_div > 0.0f && amount > 0) {
+            /* ABI 17, vanilla fear: Unit::HandleRemoveByDamageChanceProc (Spells/UnitAuraProcHandler.cpp:1727-1740), a
+             * chance of damage / (25 * level - 150) per damage taken, DoT ticks included */
+            if (roll_pct(c.e, (float)amount / ad.break_chance_div * 100.0f)) aura_remove_at(c, ui, i, false);
+            continue;
+        }
         if (!(ad.flags & AF_BREAK_ON_DAMAGE)) continue;
         if ((ad.flags & AF_NO_DMG_BREAK_FROM_CASTER) && a.caster == src) continue;
         if (ad.break_threshold > 0.0f) {
@@ -746,6 +969,88 @@ static int cheat_death(Ctx& c, int ti, int amount) {
     return absorbed;
 }
 
+/* ABI 17, vanilla pushback (Unit::InterruptOrDelaySpell, Entities/Unit.cpp:1298-1340; Spell::Delayed / DelayedChannel,
+ * Spells/Spell.cpp:6873-6953): a damage hit (not a DoT tick) first rolls the resist chance, SPELLMOD_NOT_LOSE_CASTING_TIME
+ * of the spell (pushback_red_pct: Mind Blast gloves 23043, 50) + SPELL_AURA_RESIST_PUSHBACK (pushback_immune: Martyrdom's
+ * Focused Casting 100); a resisted hit delays nothing. Else the delay is GetNextDelayAtDamageMsTime (Spell.h:828):
+ * pushback_ms - step * hits so far, at least pushback_min_ms (1000, 800, 600, 400, 200, 200 ...), no cap on the count.
+ * A cast bar gets it back, up to the full cast time; a channel loses it, and so do its auras on the caster and on the
+ * channel target (DelaySpellAuraHolder). */
+static void pushback_vanilla(Ctx& c, int src, int dst) {
+    Env* e = c.e;
+    Unit& t = e->u[dst];
+    const DuelSpellDef& cs = SP(c, t.cast_spell);
+    const float resist = cs.pushback_red_pct + t.pushback_immune;
+    if (resist > 0.0f && roll_pct(e, resist)) return;
+    int32_t dl = G(c).pushback_ms - G(c).pushback_step_ms * t.pushbacks;
+    if (dl < G(c).pushback_min_ms) dl = G(c).pushback_min_ms;
+    t.pushbacks++;
+    if (cs.flags & SF_CHANNEL) {
+        if (dl > t.cast_remaining_ms) dl = t.cast_remaining_ms;
+        t.cast_remaining_ms -= dl;
+        int ai = t.channel_aura >= 0 ? aura_find(t, t.channel_aura, dst) : -1;
+        if (ai >= 0 && t.auras[ai].remaining_ms > 0) t.auras[ai].remaining_ms -= dl;
+        if (t.channel_tgt_aura >= 0 && t.channel_tgt >= 0) {   /* DelaySpellAuraHolder(spell id): each aura of it */
+            Unit& w = e->u[t.channel_tgt];
+            for (int i = 0; i < w.n_auras; ++i)
+                if (w.auras[i].def >= 0 && w.auras[i].caster == dst && w.auras[i].spell == t.cast_spell &&
+                    w.auras[i].remaining_ms > 0) w.auras[i].remaining_ms -= dl;
+        }
+        log_event(e, EV_PUSHBACK, (int8_t)src, (int8_t)dst, (int16_t)t.cast_spell, -1, -dl, 0, 0, t.pushbacks);
+    } else {
+        if (t.cast_remaining_ms + dl > t.cast_total_ms) dl = t.cast_total_ms - t.cast_remaining_ms;
+        t.cast_remaining_ms += dl;
+        log_event(e, EV_PUSHBACK, (int8_t)src, (int8_t)dst, (int16_t)t.cast_spell, -1, dl, 0, 0, t.pushbacks);
+    }
+}
+
+/* ABI 17: an aura that loses a charge on every melee swing or melee ability of its owner, hit or not (Enrage 14204:
+ * ProcFlags 20 = DEAL_MELEE_SWING | DEAL_MELEE_ABILITY with procEx TRIGGER_ON_NO_DAMAGE, spell_proc_event 12880;
+ * Aura::IsAffectedOnSpell, Spells/SpellAuras.cpp:766-786), removed at 0 */
+static void spend_melee_done_charges(Ctx& c, int ui) {
+    Unit& u = c.e->u[ui];
+    for (int i = 0; i < u.n_auras; ++i) {
+        AuraInst& a = u.auras[i];
+        if (a.def < 0 || a.charges <= 0 || !(AD(c, a.def).flags & AF_CHARGE_ON_MELEE_DONE)) continue;
+        if (--a.charges <= 0) aura_remove_at(c, ui, i, false);
+    }
+}
+
+/* ABI 17, vanilla: after damage from `src` landed on `dst` (amount after absorbs; the duel's last hit included).
+ *  - AF_CHARGE_ON_MELEE_TAKEN (Inner Fire, ProcFlags 680: melee and ranged hits taken) loses one charge per hit;
+ *  - Vampiric Embrace (AE_HEAL_CASTER_ON_DMG on dst, cast by src; UnitAuraProcHandler.cpp:1024-1037, spell_proc_event
+ *    15286 school mask 32, ProcFlags 655360 = harmful spell and periodic hits taken): value % of the damage
+ *    (triggerAmount * damage / 100, an integer) heals src and its team within 30 yd (15290, radius index 10), through
+ *    their healing-taken modifiers (Mortal Strike), no coefficient. A wand shot (a ranged attack) and white swings do not
+ *    proc it. */
+static void vanilla_after_damage(Ctx& c, int src, int dst, int amount, int absorbed, int school, int spell, bool periodic) {
+    Env* e = c.e;
+    Unit& t = e->u[dst];
+    const bool melee = !periodic && (spell < 0 || SP(c, spell).defense == DEF_MELEE);
+    for (int i = 0; i < t.n_auras; ++i) {
+        AuraInst& a = t.auras[i];
+        if (a.def < 0) continue;
+        const DuelAuraDef& ad = AD(c, a.def);
+        if (melee && (ad.flags & AF_CHARGE_ON_MELEE_TAKEN) && a.charges > 0) {   /* a landed hit, absorbed or not */
+            if (--a.charges <= 0) { aura_remove_at(c, dst, i, false); continue; }
+        }
+        if (a.caster != src || amount <= 0 || spell < 0 || (SP(c, spell).flags2 & SF2_AUTO_REPEAT)) continue;
+        for (int k = 0; k < ad.n_effects; ++k) {
+            const DuelAuraEffectDef& ef = ad.effects[k];
+            if (ef.type != AE_HEAL_CASTER_ON_DMG || !((ef.misc >> school) & 1)) continue;
+            const int32_t base = (int32_t)a.amount[k] * amount / 100;
+            if (base <= 0) continue;
+            for (int j = 0; j < e->n_units; ++j) {
+                Unit& w = e->u[j];
+                if (!unit_alive(w) || is_enemy(e, src, j) || (j != src && unit_dist(e->u[src], w) > 30.0f)) continue;
+                float heal = floorf((float)base * heal_taken_total(c, w, src));
+                heal_apply(c, src, j, heal);
+                log_event(e, EV_HEAL, (int8_t)src, (int8_t)j, (int16_t)spell, a.def, (int32_t)heal, 0, 0, 0);
+            }
+        }
+    }
+}
+
 /* Applies final (already mitigated) damage. Returns the integer amount dealt. */
 static int deal_damage(Ctx& c, int src, int dst, float dmgf, int school, int spell, int aura,
                        int outcome, int flags) {
@@ -800,12 +1105,17 @@ static int deal_damage(Ctx& c, int src, int dst, float dmgf, int school, int spe
                 }
         }
     }
+    if (G(c).rule_flags && src != dst) vanilla_after_damage(c, src, dst, amount, absorbed, school, spell, periodic);   /* ABI 17 */
     if (src != dst && amount + absorbed > 0) break_stealth(c, dst, periodic);
     /* Unit::DealDamage (U:1031-1043) removes the AURA_INTERRUPT_FLAG_TAKE_DAMAGE auras (Polymorph, Sap, Gouge, Blind,
      * the cower) on every damage event, "before checking !damage (absorbed damage breaks that type of auras)". The
      * damage-capped CC (Frost Nova ...) only counts damage that got through (HandleBreakableCCAuraProc, SAE:1205). */
     if (amount <= 0 && absorbed > 0) break_auras_on_damage(c, dst, src, 0);
     if (amount > 0) {
+        if (RF(c, RF_PUSHBACK_SEQ)) {
+            if (t.cast_spell >= 0 && src != dst && !periodic && !(SP(c, t.cast_spell).flags2 & SF2_NO_PUSHBACK))
+                pushback_vanilla(c, src, dst);
+        } else
         if (t.cast_spell >= 0 && src != dst && !periodic && !(SP(c, t.cast_spell).flags2 & SF2_NO_PUSHBACK)) {
             const DuelSpellDef& cs = SP(c, t.cast_spell);
             if (!(t.pushback_immune >= 100.0f || (t.pushback_immune > 0.0f && roll_pct(e, t.pushback_immune)))) {
@@ -837,8 +1147,12 @@ static int deal_damage(Ctx& c, int src, int dst, float dmgf, int school, int spe
                 }
             }
         }
-        if (K(c, t).power_type == POWER_RAGE && src != dst && t.hp > 0.0f)
-            gain_power(t, rage_quantize(G(c).rage_taken_factor * (float)amount / G(c).rage_conversion * t.rage_taken_mult));
+        if (K(c, t).power_type == POWER_RAGE && src != dst && t.hp > 0.0f) {
+            if (RF(c, RF_RAGE_VANILLA))   /* ABI 17: RewardRage(damage, false): dmg / c * 2.5, then Berserker Rage x1.3 */
+                gain_power(t, rage_quantize((float)amount / G(c).rage_conversion * G(c).rage_taken_factor * t.rage_taken_mult));
+            else
+                gain_power(t, rage_quantize(G(c).rage_taken_factor * (float)amount / G(c).rage_conversion * t.rage_taken_mult));
+        }
         break_auras_on_damage(c, dst, src, amount);
         uint32_t ev = PE_TAKE_DAMAGE;
         if (!periodic && src != dst) {
@@ -940,6 +1254,9 @@ void unit_recompute(Ctx& c, int ui) {
     u.cost_pct = 0.0f;
     u.n_next_spell = 0;
     u.dispel_resist = 0.0f;
+    for (int s = 0; s < DUEL_N_SCHOOLS; ++s) u.school_done_mult[s] = 1.0f;   /* ABI 17 */
+    u.armor_flat = 0.0f;
+    u.dmg_done_flat = 0.0f;
     float hp_bonus = 0.0f;
     for (int i = 0; i < u.n_auras; ++i) {
         const AuraInst& a = u.auras[i];
@@ -1035,6 +1352,15 @@ void unit_recompute(Ctx& c, int ui) {
                 for (int s = 1; s < DUEL_N_SCHOOLS; ++s)
                     if (!misc || ((misc >> s) & 1)) u.spell_hit_taken[s] += v;
                 break;
+            /* ABI 17 (vanilla): SPELL_AURA_MOD_RESISTANCE on armor (TOTAL_VALUE, stacks scale: Sunder Armor),
+             * SPELL_AURA_MOD_DAMAGE_DONE physical (UNIT_MOD_DAMAGE_MAINHAND TOTAL_VALUE: Touch of Weakness),
+             * SPELL_AURA_MOD_DAMAGE_PERCENT_DONE by school (a product: Shadowform) */
+            case AE_MOD_ARMOR_FLAT: u.armor_flat += v * stk; break;
+            case AE_MOD_DMG_DONE_FLAT: u.dmg_done_flat += v * stk; break;
+            case AE_MOD_SCHOOL_DMG_DONE_PCT:
+                for (int s = 0; s < DUEL_N_SCHOOLS; ++s)
+                    if (!misc || ((misc >> s) & 1)) u.school_done_mult[s] *= 1.0f + v * stk / 100.0f;
+                break;
             default: break;
             }
         }
@@ -1107,7 +1433,7 @@ static float periodic_total(Ctx& c, int src, int dst, const DuelAuraDef& ad, con
         if (t.hp > 0.75f * t.max_hp) total *= 1.35f;
         return total;
     } else {
-        float power = (ad.school == SCHOOL_PHYSICAL) ? unit_ap(c, s) : K(c, s).spell_power;
+        float power = (ad.school == SCHOOL_PHYSICAL) ? unit_ap(c, s) : K(c, s).spell_power + K(c, s).spell_power_school[ad.school];
         total = ef.value + ef.coef * power;
         if (cp > 0 && spell >= 0) {   /* Rupture-like finisher DoTs: the spell's per-CP data */
             const DuelSpellDef& sd = SP(c, spell);
@@ -1124,6 +1450,7 @@ static float periodic_total(Ctx& c, int src, int dst, const DuelAuraDef& ad, con
     if (s.low_hp_bonus_pct > 0.0f && t.hp < t.max_hp * s.low_hp_pct / 100.0f) mult *= 1.0f + s.low_hp_bonus_pct / 100.0f;
     mult *= (ad.school == SCHOOL_PHYSICAL) ? k.phys_dmg_mult : k.magic_dmg_mult;
     mult *= 1.0f + s.dmg_done_pct / 100.0f;
+    if (s.school_done_mult[ad.school] != 1.0f) mult *= s.school_done_mult[ad.school];   /* ABI 17: Shadowform */
     return total * mult;
 }
 
@@ -1364,7 +1691,20 @@ static void aura_tick(Ctx& c, int ui, int idx) {
             if (u.dmg_taken_all[ad.school] != 1.0f) dmg = floorf(dmg * u.dmg_taken_all[ad.school]);
             if (physical && !(ad.flags & AF_BLEED)) dmg = armor_reduce(c, c.e->u[src], u, dmg);
             dmg = apply_resilience(c, u, dmg, false);
+            if (RF(c, RF_SPELL_RESIST))   /* ABI 17: DoT ticks of a binary spell resist with 10 % of the resistance */
+                dmg = partial_resist(c, ui, ad.school, a.spell >= 0 && (SP(c, a.spell).flags2 & SF2_BINARY), true, dmg);
             int amount = deal_damage(c, src, ui, dmg, ad.school, a.spell, a.def, OUT_HIT, 1);
+            for (int k2 = 0; k2 < ad.n_effects; ++k2) {
+                /* ABI 17, SPELL_AURA_PERIODIC_LEECH (Spells/SpellAuras.cpp:4665-4745, Devouring Plague): the damage
+                 * dealt (DealDamage's return) * multiplier, here value % (100 * EffectMultipleValue, with SPELLMOD_ALL_
+                 * EFFECTS applied to the damage again: Darkness 5/5 -> 110), heals the caster through its healing-taken
+                 * modifiers (SpellHealingBonusTaken) */
+                if (ad.effects[k2].type != AE_LEECH_PCT || amount <= 0 || src == ui || !unit_alive(c.e->u[src])) continue;
+                const int32_t base = (int32_t)((float)amount * a.amount[k2] / 100.0f);
+                const float heal = floorf((float)base * heal_taken_total(c, c.e->u[src], src));
+                heal_apply(c, src, src, heal);
+                log_event(c.e, EV_HEAL, (int8_t)src, (int8_t)src, a.spell, a.def, (int32_t)heal, 0, 1, 0);
+            }
             if (src != ui) fire_procs(c, src, PE_PERIODIC_TICK, a.spell, a.def, ui, amount);
         } else if (ef.type == AE_PERIODIC_HEAL_PCT) {
             if (!fight_over(c)) {
@@ -1732,7 +2072,7 @@ static SpellHit spell_launch(Ctx& c, int ui, int ti, int spell, bool frozen, flo
         if (h.outcome < 0) {
             if (((t.immune_spells >> sd.school) & 1u) && !(sd.flags & SF_IGNORE_IMMUNE)) h.outcome = OUT_IMMUNE;
             else if (sd.defense == DEF_MAGIC) h.outcome = roll_spell_hit(c, ui, ti, spell);
-            else if (sd.defense == DEF_MELEE) h.outcome = roll_yellow(c, ui, ti, (sd.flags & SF_NO_AVOID) != 0);
+            else if (sd.defense == DEF_MELEE) h.outcome = roll_yellow(c, ui, ti, (sd.flags & SF_NO_AVOID) != 0, spell);
             else h.outcome = OUT_HIT;
         }
         if (h.outcome != OUT_HIT) break;
@@ -1743,6 +2083,8 @@ static SpellHit spell_launch(Ctx& c, int ui, int ti, int spell, bool frozen, flo
             }
             float pre = 0.0f;
             h.dmg[k] = compute_effect_damage(c, ui, ti, spell, ef, frozen, h.crit != 0, cp, extra_dmg, &pre);
+            if (RF(c, RF_SPELL_RESIST))   /* ABI 17: partial resist of the direct hit (after crit) */
+                h.dmg[k] = partial_resist(c, ti, sd.school, (sd.flags2 & SF2_BINARY) != 0, false, h.dmg[k]);
             if (!backlash_set) { h.backlash = pre; backlash_set = true; }
         }
     }
@@ -2297,6 +2639,8 @@ static void spell_effects(Ctx& c, int ui, int ti, int spell, const SpellHit& h, 
         if (ti != ui && in_combat(c, t)) u.combat_ms = 0;
         fire_procs(c, ui, PE_HELPFUL | trig, spell, -1, ti, 0);   /* Borrowed Time, Renewed Hope (HIT phase) */
     }
+    if (G(c).rule_flags && outcome >= 0 && sd.defense == DEF_MELEE && !(sd.flags2 & SF2_RANGED) && foe)
+        spend_melee_done_charges(c, ui);   /* ABI 17: a melee ability, hit or not (Enrage) */
     if (outcome == OUT_HIT) {
         uint32_t ev = PE_DEAL_HIT | (crit ? PE_DEAL_CRIT : 0) |
                       (sd.defense == DEF_MELEE ? ((sd.flags2 & SF2_RANGED) ? 0u : (uint32_t)(PE_YELLOW | hand_ev)) : PE_SPELL);
@@ -2471,7 +2815,8 @@ static void cast_finish(Ctx& c, int ui, int spell, int ti) {
         if (sd.power_type == POWER_MANA) u.fsr_ms = 0;
     }
     /* ATTR0_COOLDOWN_ON_EVENT (Stealth): the cooldown starts when its aura ends */
-    if (sd.cooldown_ms > 0 && !(sd.flags2 & SF2_CD_ON_AURA_END)) u.cd_ms[spell] = sd.cooldown_ms;
+    if (sd.cooldown_ms > 0 && !(sd.flags2 & (SF2_CD_ON_AURA_END | SF2_AUTO_REPEAT))) u.cd_ms[spell] = sd.cooldown_ms;
+    if (sd.flags2 & SF2_AUTO_REPEAT) u.wand_ms = sd.cooldown_ms;   /* ABI 17: the ranged attack timer (wand speed) */
     if (sd.cd_category > 0 && sd.cd_category_ms > 0)   /* shared category cooldown (PvP trinket ...) */
         for (int s = 0; s < c.r->n_spells; ++s)
             if (SP(c, s).cd_category == sd.cd_category && u.cd_ms[s] < sd.cd_category_ms) u.cd_ms[s] = sd.cd_category_ms;
@@ -2557,7 +2902,14 @@ static void cast_finish(Ctx& c, int ui, int spell, int ti) {
     if ((sd.flags2 & SF2_EXECUTE_RAGE) && sd.n_effects > 0) {
         /* spell_warr_execute: up to misc extra rage (30 - cost) becomes per_cp damage each; with Sudden
          * Death the warrior keeps at least `value` rage. Nothing extra is spent on a miss. */
-        exec_extra = (int)fminf(floorf(u.power), (float)sd.effects[0].misc);
+        if (RF(c, RF_RAGE_VANILLA)) {
+            /* WarriorExecute::OnCast (Spells/Scripts/Scripting/ClassScripts/Warrior.cpp:36-41): after TakePower
+             * (Spell::cast, Spells/Spell.cpp:3282-3291) the bonus is GetPower(POWER_RAGE) (rage x 10) * DmgMultiplier
+             * (1.5 on 20662), so per_cp counts tenths of rage; misc caps them (1000 = all of 100 rage) */
+            exec_extra = (int)fminf(floorf(u.power * 10.0f + 0.5f), (float)sd.effects[0].misc);
+        } else {
+            exec_extra = (int)fminf(floorf(u.power), (float)sd.effects[0].misc);
+        }
         if (exec_extra < 0) exec_extra = 0;
         cp = exec_extra;
     }
@@ -2569,8 +2921,12 @@ static void cast_finish(Ctx& c, int ui, int spell, int ti) {
     aoe_select(c, ui, ti, spell);   /* ABI 11: MaxAffectedTargets (no draw without a cap) */
     SpellHit hit = spell_launch(c, ui, ti, spell, frozen, extra_crit, extra_dmg, cp);
     if (exec_extra >= 0 && hit.outcome == OUT_HIT) {
-        u.power -= (float)exec_extra;
-        if (u.power < sd.effects[0].value) u.power = sd.effects[0].value;
+        if (RF(c, RF_RAGE_VANILLA)) {
+            u.power = 0.0f;   /* WarriorExecuteDamage::OnHit (Warrior.cpp:44-50): SetPower(POWER_RAGE, 0) on SPELL_MISS_NONE */
+        } else {
+            u.power -= (float)exec_extra;
+            if (u.power < sd.effects[0].value) u.power = sd.effects[0].value;
+        }
     }
     if (sd.flags & SF_FINISHER) {
         /* combo points are spent unless the finisher missed (Spell::finish / TakePower) */
@@ -2635,6 +2991,45 @@ static int32_t cast_time_of(const Ctx& c, const Unit& u, const DuelSpellDef& sd)
 
 static int try_cast_impl(Ctx& c, int ui, int spell, bool dry_run, bool timed);
 
+/* ABI 17: a channel whose own effects land on its target (Mind Flay); the WotLK channels (Penance, Evocation) only
+ * apply auras to the caster */
+static bool channel_hits_target(const DuelSpellDef& sd) {
+    for (int j = 0; j < sd.n_effects; ++j)
+        if (sd.effects[j].target != TGT_SELF) return true;
+    return false;
+}
+
+/* ABI 17: Unit::InterruptSpell(CURRENT_AUTOREPEAT_SPELL) */
+void wand_stop(Ctx& c, int ui) {
+    Unit& u = c.e->u[ui];
+    if (u.wand_spell < 0) return;
+    log_event(c.e, EV_CAST_INTERRUPT, (int8_t)ui, (int8_t)u.wand_target, (int16_t)u.wand_spell, -1, 0, 0, 0, FAIL_INTERRUPTED);
+    u.wand_spell = -1;
+    u.wand_target = -1;
+}
+
+/* ABI 17, Unit::_UpdateAutoRepeatSpell (Entities/Unit.cpp:4214-4292), once per unit update after the cast bar: the
+ * ranged attack timer runs down always; moving (ChannelInterruptFlags MOVING of 5019) or losing control ends the wand;
+ * a ready shot needs a living, attackable target and every cast check of the spell (SpellStart: range, sight, facing),
+ * else the wand stops. The shot is a triggered cast (no GCD, no cost) that restarts the timer (cast_finish). */
+void wand_update(Ctx& c, int ui, int32_t dt) {
+    Unit& u = c.e->u[ui];
+    if (u.wand_ms > 0) u.wand_ms -= dt;
+    if (u.wand_ms < 0) u.wand_ms = 0;
+    if (u.wand_spell < 0) return;
+    if (!unit_alive(u) || (u.state & US_MOVING) || unit_loc(u)) { wand_stop(c, ui); return; }
+    if (u.cast_spell >= 0 || u.wand_ms > 0) return;
+    const int spell = u.wand_spell, ti = u.wand_target;
+    const DuelSpellDef& sd = SP(c, spell);
+    const Unit& t = c.e->u[ti];
+    if (!unit_alive(t) || !is_enemy(c.e, ui, ti) || !can_see(c, ui, ti) || !spell_in_range_to(c, ui, ti, spell, 0.0f) ||
+        !los(c, ui, ti) || ((sd.flags & SF_REQ_FACING) && !facing_ok(c, u, t, DUEL_PI)) || !weapon_usable(c, u, sd)) {
+        wand_stop(c, ui);
+        return;
+    }
+    cast_finish(c, ui, spell, ti);
+}
+
 int try_cast(Ctx& c, int ui, int spell, bool dry_run) { return try_cast_impl(c, ui, spell, dry_run, true); }
 
 /* A request made in the spell-queue window (the last 400 ms of a GCD, cast or cooldown) waits only for the
@@ -2695,6 +3090,10 @@ static int try_cast_impl(Ctx& c, int ui, int spell, bool dry_run, bool timed) {
     int32_t cost = spell_cost(c, u, spell);                 /* ABI 10: Power Infusion, Inner Focus */
     if (instant_aura < 0 && cost > 0 && u.power + 1e-4f < (float)cost) return FAIL_POWER;
     if (sd.stance_mask && (u.stance < 0 || !((sd.stance_mask >> u.stance) & 1))) return FAIL_STANCE;
+    /* ABI 17: SPELL_ATTR_NOT_SHAPESHIFT without the form's bit (Spell::CheckCast -> GetErrorAtShapeshiftedCast,
+     * Spells/SpellMgr.cpp:389-432): no Flash Heal, Renew, Greater Heal in Shadowform */
+    if (sd.stance_not_mask && u.stance >= 0 && ((sd.stance_not_mask >> u.stance) & 1)) return FAIL_STANCE;
+    if ((sd.flags2 & SF2_AUTO_REPEAT) && u.wand_spell == spell) return FAIL_STATE;   /* already shooting */
     for (int k = 0; k < sd.n_effects; ++k)   /* the stance it is already in is greyed out */
         if (sd.effects[k].type == EFF_STANCE && sd.effects[k].misc == u.stance) return FAIL_STATE;
     if ((sd.flags & SF_FINISHER) && (u.combo < 1 || u.combo_target != ti)) return FAIL_NO_COMBO;
@@ -2740,6 +3139,20 @@ static int try_cast_impl(Ctx& c, int ui, int spell, bool dry_run, bool timed) {
 
     /* a new generic cast breaks the unit's channel (Evocation); a pet's spell or an on-next-swing strike does not */
     if ((u.state & US_CHANNELING) && !pet && !(sd.flags & SF_NEXT_SWING)) cast_cancel(c, ui, FAIL_INTERRUPTED);
+    if (sd.flags2 & SF2_AUTO_REPEAT) {
+        /* ABI 17, a wand (Unit::SetCurrentCastedSpell, Entities/Unit.cpp:4347-4361): a CASTING_CANCELS_AUTOREPEAT
+         * auto-repeat spell breaks the cast bar too, and ResetAutoRepeatSpells sets the 0.5 s wind-up before the
+         * first shot (_UpdateAutoRepeatSpell, Unit.cpp:4232-4248: the timer is raised to 500 ms when less is left) */
+        if (u.cast_spell >= 0) cast_cancel(c, ui, FAIL_INTERRUPTED);
+        u.wand_spell = spell;
+        u.wand_target = ti;
+        if (u.wand_ms < 500) u.wand_ms = 500;
+        log_event(e, EV_CAST_START, (int8_t)ui, (int8_t)ti, (int16_t)spell, -1, u.wand_ms, 0, 0, 0);
+        return FAIL_NONE;
+    }
+    /* ABI 17: any other non-triggered cast, instant or not, ends the wand (SetCurrentCastedSpell, U:4318-4344);
+     * an on-next-swing strike goes to the melee slot and does not */
+    if (u.wand_spell >= 0 && !pet && !(sd.flags & SF_NEXT_SWING)) wand_stop(c, ui);
     if (instant_aura >= 0) {
         if (AD(c, u.auras[instant_aura].def).charges > 0 && u.auras[instant_aura].charges > 1) u.auras[instant_aura].charges--;
         else aura_remove_at(c, ui, instant_aura, false);
@@ -2756,6 +3169,15 @@ static int try_cast_impl(Ctx& c, int ui, int spell, bool dry_run, bool timed) {
         if (sd.flags & SF_HASTE_GCD) {
             gcd = (int32_t)((float)gcd / (1.0f + (k.spell_haste + u.haste_bonus) / 100.0f) * u.cast_time_mult);
             if (gcd < G(c).gcd_min_ms) gcd = G(c).gcd_min_ms;
+        }
+        if (G(c).session_latency_ms > 0) {
+            /* ABI 17, Player::AddGCD (Entities/Player.cpp:21079-21088): with a session latency (the client's reported
+             * round trip, WorldSession::SetLatency, Server/WorldSession.h:411) the server GCD is cut by
+             * min(latency, 300) + min(map diff, 200) */
+            const int32_t lat = G(c).session_latency_ms;
+            const int32_t md = G(c).map_update_ms > 0 ? G(c).map_update_ms : c.s->cfg.tick_ms;
+            gcd -= (lat > 300 ? 300 : lat) + (md > 200 ? 200 : md);
+            if (gcd < 0) gcd = 0;
         }
         u.gcd_ms = gcd;
     }
@@ -2797,6 +3219,18 @@ static int try_cast_impl(Ctx& c, int ui, int spell, bool dry_run, bool timed) {
                     }
                 }
             if (hostile_at(c, ui, ti, spell)) { u.combat_ms = 0; break_stealth(c, ui); }
+            if (channel_hits_target(sd)) {
+                /* ABI 17, a channel with an aura on its target (Mind Flay): the hit roll and the target's aura at the
+                 * channel start (Spell::cast); a miss or resist leaves no living target in the list, and the channel
+                 * ends at its next update (Spell::IsAliveUnitPresentInTargetList, Spells/Spell.cpp:1683-1712, 3701) */
+                u.channel_tgt = ti;
+                u.channel_tgt_aura = -1;
+                for (int j = 0; j < sd.n_effects; ++j)
+                    if (sd.effects[j].type == EFF_APPLY_AURA && sd.effects[j].target != TGT_SELF) u.channel_tgt_aura = sd.effects[j].aura;
+                SpellHit hit = spell_launch(c, ui, ti, spell, (t.state & US_FROZEN) != 0, 0.0f, 0.0f, 0);
+                if (hit.outcome != OUT_HIT) u.channel_tgt_aura = -2;   /* nothing landed: end at the next update */
+                spell_effects(c, ui, ti, spell, hit);
+            }
         }
         return FAIL_NONE;
     }
@@ -2855,11 +3289,35 @@ void cast_cancel(Ctx& c, int ui, int reason) {
         u.channel_aura = -1;
         if (idx >= 0) aura_remove_at(c, ui, idx, false);
     }
+    if (channel && u.channel_tgt >= 0) {
+        /* ABI 17: Spell::cancel removes every aura of the channel on its target (RemoveAurasByCasterSpell: Mind Flay's
+         * damage and its snare) */
+        Unit& w = c.e->u[u.channel_tgt];
+        const int wt = u.channel_tgt;
+        const bool landed = u.channel_tgt_aura >= 0;
+        u.channel_tgt = -1;
+        u.channel_tgt_aura = -1;
+        if (landed)
+            for (int i = 0; i < w.n_auras; ++i)
+                if (w.auras[i].def >= 0 && w.auras[i].caster == ui && w.auras[i].spell == spell) aura_remove_at(c, wt, i, false);
+    }
 }
 
 void cast_update(Ctx& c, int ui, int32_t dt) {
     Unit& u = c.e->u[ui];
     if (u.cast_spell < 0) return;
+    if (u.channel_tgt >= 0) {
+        /* ABI 17: a channel on a target ends when nothing landed (u.channel_tgt_aura -2) or the target died
+         * (Spell::update, Spells/Spell.cpp:3701), and is cancelled beyond 1.5 x its range (IsWithinCombatDistInMap,
+         * Spell.cpp:3686-3696: both combat reaches added) */
+        const Unit& w = c.e->u[u.channel_tgt];
+        if (u.channel_tgt_aura == -2 || !unit_alive(w)) {
+            u.cast_remaining_ms = 0;
+        } else if (unit_dist(u, w) > SP(c, u.cast_spell).range_max * 1.5f + 2.0f * G(c).combat_reach) {
+            cast_cancel(c, ui, FAIL_RANGE);
+            return;
+        }
+    }
     u.cast_remaining_ms -= dt;
     if (u.cast_remaining_ms > 0) return;
     int spell = u.cast_spell;
@@ -2870,6 +3328,8 @@ void cast_update(Ctx& c, int ui, int32_t dt) {
         u.state &= ~(US_CASTING | US_CHANNELING);
         int ai = u.channel_aura >= 0 ? aura_find(u, u.channel_aura, ui) : -1;
         u.channel_aura = -1;
+        u.channel_tgt = -1;   /* ABI 17: the target's aura runs out by itself (same duration) */
+        u.channel_tgt_aura = -1;
         if (ai >= 0 && u.auras[ai].remaining_ms > dt) aura_remove_at(c, ui, ai, true);
         return;
     }
@@ -2901,6 +3361,13 @@ void cast_update(Ctx& c, int ui, int32_t dt) {
 static void reward_rage_attacker(Ctx& c, Unit& u, float damage, bool crit, float speed) {
     const DuelClassDef& k = K(c, u);
     if (k.power_type != POWER_RAGE || damage <= 0.0f) return;
+    if (RF(c, RF_RAGE_VANILLA)) {
+        /* ABI 17, Player::RewardRage(damage, attacker) (Entities/Player.cpp:2458-2479): dmg / c * 7.5 from the white
+         * damage dealt (Unit::DealDamage, Unit.cpp:930-933: DIRECT_DAMAGE, not ranged), no speed or crit factor;
+         * ModifyPower(uint32(rage * 10)) truncates to 0.1 rage */
+        gain_power(u, rage_quantize(damage / G(c).rage_conversion * 7.5f * k.rage_gain_mult));
+        return;
+    }
     float f = (float)(uint32_t)(speed * G(c).rage_hit_factor);
     if (crit) f *= 2.0f;
     float r = damage / G(c).rage_conversion * 7.5f;
@@ -2950,13 +3417,18 @@ static void white_attack(Ctx& c, int ui, int hand) {
         int32_t crit = (int32_t)(critf * 100.0f);
         if (e->debug & DBG_FORCE_NOCRIT) crit = 0;
         if (e->debug & DBG_FORCE_CRIT) crit = 10001;
-        int32_t r = rng_int(e, 0, 10000);
-        int32_t sum = m.miss;
-        if (m.miss > 0 && r < sum) outcome = OUT_MISS;
-        else if (m.dodge > 0 && r < (sum += m.dodge)) outcome = OUT_DODGE;
-        else if (m.parry > 0 && r < (sum += m.parry)) outcome = OUT_PARRY;
-        else if (crit > 0 && r < (sum += crit)) outcome = OUT_CRIT;
-        else outcome = OUT_HIT;
+        if (RF(c, RF_MELEE_SKILL)) {   /* ABI 17: vanilla die, crit as chance_u */
+            if (!(e->debug & (DBG_FORCE_NOCRIT | DBG_FORCE_CRIT))) crit = (int32_t)chance_u(critf);
+            outcome = melee_die_vanilla(c, m, 0, crit);
+        } else {
+            int32_t r = rng_int(e, 0, 10000);
+            int32_t sum = m.miss;
+            if (m.miss > 0 && r < sum) outcome = OUT_MISS;
+            else if (m.dodge > 0 && r < (sum += m.dodge)) outcome = OUT_DODGE;
+            else if (m.parry > 0 && r < (sum += m.parry)) outcome = OUT_PARRY;
+            else if (crit > 0 && r < (sum += crit)) outcome = OUT_CRIT;
+            else outcome = OUT_HIT;
+        }
     }
     if ((t.immune_dmg >> SCHOOL_PHYSICAL) & 1u) outcome = OUT_IMMUNE;
     enter_combat(c, ui, ti);
@@ -2965,7 +3437,7 @@ static void white_attack(Ctx& c, int ui, int hand) {
     if (outcome != OUT_HIT && outcome != OUT_CRIT) {
         log_event(e, EV_DAMAGE, (int8_t)ui, (int8_t)ti, -1, -1, 0, (int16_t)outcome, hand ? 8 : 0, SCHOOL_PHYSICAL);
         /* a dodged/parried swing still rewards rage from the avoided post-armor damage */
-        if (outcome == OUT_DODGE || outcome == OUT_PARRY)
+        if ((outcome == OUT_DODGE || outcome == OUT_PARRY) && !RF(c, RF_RAGE_VANILLA))   /* vanilla: no reward call */
             reward_rage_attacker(c, u, white_damage(c, ui, ti, false, hand), false, speed);
         if (outcome == OUT_DODGE) fire_procs(c, ui, PE_DODGED | PE_WHITE | hand_ev, -1, -1, ti, 0);
         if (outcome == OUT_PARRY && K(c, t).autoattack) {
@@ -2975,6 +3447,7 @@ static void white_attack(Ctx& c, int ui, int hand) {
             else if (t.swing_ms > T * 2 / 10) t.swing_ms = T * 2 / 10;
         }
         if (outcome == OUT_PARRY) fire_procs(c, ti, PE_PARRIED, -1, -1, ui, 0);
+        if (G(c).rule_flags) spend_melee_done_charges(c, ui);   /* ABI 17: a miss spends Enrage too */
         return;
     }
     bool crit = outcome == OUT_CRIT;
@@ -2982,6 +3455,7 @@ static void white_attack(Ctx& c, int ui, int hand) {
     int amount = deal_damage(c, ui, ti, dmg, SCHOOL_PHYSICAL, -1, -1, outcome, hand ? 8 : 0);
     reward_rage_attacker(c, u, (float)amount, crit, speed);
     fire_procs(c, ui, PE_DEAL_HIT | PE_WHITE | hand_ev | (crit ? PE_DEAL_CRIT : 0), -1, -1, ti, amount);
+    if (G(c).rule_flags) spend_melee_done_charges(c, ui);
 }
 
 static bool swing_hand(Ctx& c, int ui, int hand, int32_t dt) {

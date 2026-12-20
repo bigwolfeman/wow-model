@@ -20,6 +20,7 @@ lab/spikes/          Informal exploration; no prior hypothesis. Rules: lab/AGENT
 lab/campaigns/       Bounded research programs with trials. Rules: lab/AGENTS.md
 lab/schemas/         JSON Schema for campaign manifests and projections
 src/                 Production code (create when the project has any)
+configs/             Hydra training configs (train/ + groups); every hyperparameter lives here
 ignored/             Local clones, bulky artifacts, campaign worktrees — never committed
 Incomplete/          Operator leftovers — never committed
 ```

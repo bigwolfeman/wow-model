@@ -1,0 +1,10 @@
+{
+  "name": "vanilla1121",
+  "description": "Vanilla 1.12.1 combat rules (CMaNGOS Classic, celguar/mangos-classic ike3-bots 3e0e725 = the SPP Classics core), level 60, Rank 10 PvP loadouts: Undead Shadow Priest 18/0/33 vs Orc Arms Warrior 31/20/0. Spec: docs/research/vanilla1121-shadow-arms-spec.md",
+  "globals": "globals.json",
+  "common": "common.json",
+  "classes": [
+    "warrior_arms.json",
+    "priest_shadow.json"
+  ]
+}

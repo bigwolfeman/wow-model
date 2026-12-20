@@ -3,6 +3,7 @@
   python tools/sim_duel.py --log                    # one mage-bot vs warrior-bot duel, full combat log
   python tools/sim_duel.py --n 4096                 # batch: win rates, durations, damage
   python tools/sim_duel.py --a mage --b warrior --bot-a mage --bot-b idle --log
+  python tools/sim_duel.py --ruleset vanilla1121 --a priest --b warrior --log   # vanilla: 50 ms ticks, a decision per tick
 """
 from __future__ import annotations
 
@@ -31,16 +32,26 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--log", action="store_true")
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--ruleset", default="wotlk335")
+    ap.add_argument("--tick-ms", type=int, default=None, help="default: the config default (vanilla1121: 50)")
+    ap.add_argument("--frame-skip", type=int, default=None, help="default: the config default (vanilla1121: 1 = 20 Hz)")
     args = ap.parse_args()
 
-    R, man, _ = ruleset.compile_ruleset()
+    R, man, _ = ruleset.compile_ruleset(args.ruleset)
+    cfg = {}
+    if args.ruleset == "vanilla1121":   # the vanilla policy decides at 20 Hz on the 50 ms server loop
+        cfg = {"tick_ms": 50, "frame_skip": 1}
+    if args.tick_ms is not None:
+        cfg["tick_ms"] = args.tick_ms
+    if args.frame_skip is not None:
+        cfg["frame_skip"] = args.frame_skip
     E = core.enums()
     ca, cb = man.class_index(args.a), man.class_index(args.b)
     bot_a = E[BOTS[args.bot_a or man.classes[ca]["class"]]]
     bot_b = E[BOTS[args.bot_b or man.classes[cb]["class"]]]
 
     if args.n <= 0 or args.log:
-        sim = core.DuelCore(R, num_envs=1, record_events=1)
+        sim = core.DuelCore(R, num_envs=1, record_events=1, **cfg)
         sim.set_matchups(np.array([[ca, cb]]))
         sim.set_bots(np.array([[bot_a, bot_b]]))
         sim.env_reset(0, args.seed)
@@ -65,7 +76,7 @@ def main():
 
     from duelgym.batch import run_batch
     r = run_batch(R, man, args.a, args.b, args.bot_a, args.bot_b, n_envs=args.n, episodes=args.episodes,
-                  seed=args.seed, threads=args.threads)
+                  seed=args.seed, threads=args.threads, **cfg)
     print(f"{r['a']} vs {r['b']}  bots {r['bot_a']}/{r['bot_b']}  episodes {r['episodes']}")
     print(f"  A wins {r['win_a']:.3f}  B wins {r['win_b']:.3f}  timeout {r['timeout']:.3f}  double KO {r['double_ko']:.3f}"
           f"  | ends: " + " ".join(f"{k} {v:.3f}" for k, v in r["end_reasons"].items()))

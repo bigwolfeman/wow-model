@@ -3,3 +3,4 @@
 # the stored behaviour log-probs covers it). .agents/notes/implemented/architecture/2026-12-20-async-rollout-update.md
 mode: async
 policy_lag: 1
+priority_stream: true     # the overlapped rollout runs on the highest-priority CUDA stream, the update on the lowest

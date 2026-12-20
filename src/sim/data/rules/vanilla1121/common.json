@@ -1,0 +1,34 @@
+{
+  "_doc": "Spells and auras shared by the vanilla classes: the two Rank 10 PvP trinkets (Insignia of the Horde). Class files reference them as 'common:<key>'. Spell rows: CMaNGOS Classic sql/base/dbc/original_data/Spell.sql (spec section 0, DBC); item spells from classic-db item_template.",
+  "name": "Common",
+  "spells": [
+    {
+      "key": "pvp_trinket_warrior", "name": "Insignia of the Horde (warrior)", "wow_id": 5579, "icon": "inv_jewelry_trinketpvp_02",
+      "_doc": "Item 18834, on use 5579 'Immune Root/Snare/Stun': MECHANIC_IMMUNITY 7, 11, 12 for 100 ms (SpellDuration 407), which removes those auras; it does not remove fear. 5 min item cooldown, no GCD (no StartRecoveryCategory). Usable while stunned or rooted because it grants that immunity (Spell::CheckCasterAuras -> CheckSpellCancelsStun, Spells/Spell.cpp:6147-6215).",
+      "school": "physical", "defense": "none", "cooldown_ms": 300000, "gcd_ms": 0, "power": "none", "cost": 0,
+      "flags": ["NO_TARGET"], "flags2": ["ESCAPE"], "prevention": "none",
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "pvp_trinket_warrior_immunity"}]
+    },
+    {
+      "key": "pvp_trinket_priest", "name": "Insignia of the Horde (priest)", "wow_id": 23276, "icon": "inv_jewelry_trinketpvp_02",
+      "_doc": "Item 18851, on use 23276 'Immune Fear/Polymorph/Stun': MECHANIC_IMMUNITY 17 (polymorph), 5 (fear), 12 (stun) for 100 ms (SpellDuration 407). 5 min item cooldown, no GCD. Usable while feared or stunned (CheckSpellCancelsFear / Stun).",
+      "school": "physical", "defense": "none", "cooldown_ms": 300000, "gcd_ms": 0, "power": "none", "cost": 0,
+      "flags": ["NO_TARGET"], "flags2": ["ESCAPE"], "prevention": "none",
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "pvp_trinket_priest_immunity"}]
+    }
+  ],
+  "auras": [
+    {
+      "key": "pvp_trinket_warrior_immunity", "name": "Immune Root/Snare/Stun", "wow_id": 5579, "icon": "spell_holy_dispelmagic",
+      "_doc": "5579: SPELL_AURA_MECHANIC_IMMUNITY misc 7 (root), 11 (snare), 12 (stun); ATTR_EX 268468224 includes the immunity purge (existing auras of those mechanics are removed)",
+      "duration_ms": 100, "flags": ["PURGE_ON_APPLY"],
+      "effects": [{"type": "MECHANIC_IMMUNITY", "misc_mechanics": ["ROOT", "SNARE", "STUN"]}]
+    },
+    {
+      "key": "pvp_trinket_priest_immunity", "name": "Immune Fear/Polymorph/Stun", "wow_id": 23276, "icon": "spell_holy_dispelmagic",
+      "_doc": "23276: SPELL_AURA_MECHANIC_IMMUNITY misc 17 (polymorph), 5 (fear), 12 (stun)",
+      "duration_ms": 100, "flags": ["PURGE_ON_APPLY"],
+      "effects": [{"type": "MECHANIC_IMMUNITY", "misc_mechanics": ["POLYMORPH", "FEAR", "STUN"]}]
+    }
+  ]
+}
