@@ -20,9 +20,9 @@ import torch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python"))
-from duelgym import recorder, ruleset  # noqa: E402
+from duelgym import recorder  # noqa: E402
 from train_selfplay import Policy, env_action, record_eval_set  # noqa: E402
-from trainkit.ckpt import arch_kw, ruleset_of, sim_timing  # noqa: E402
+from trainkit.ckpt import arch_kw, compile_rules_of, ruleset_of, sim_timing  # noqa: E402
 
 
 def main():
@@ -41,7 +41,7 @@ def main():
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["config"]
-    R, man, _ = ruleset.compile_ruleset(ruleset_of(cfg))
+    R, man, _ = compile_rules_of(cfg)
     pol = Policy(cfg["obs_dim"], cfg["n_classes"], cfg["hidden"], cast_idx=cfg.get("cast_idx", -1), **arch_kw(cfg))
     tm = sim_timing(cfg)   # record at the decision rate it trained at
     pol.load_state_dict(ck["policy"])
@@ -54,7 +54,7 @@ def main():
             it = int(ck.get("global_step", 0) // max(1, cfg["envs"] * cfg["rollout"] * 2))
         mode = "stoch" if args.stochastic else "greedy"
         for p in record_eval_set(pol, R, man, out, int(it), torch.device("cpu"), mode=mode, seed=args.seed,
-                                 sim_kw=tm):
+                                 sim_kw=tm, ruleset_name=ruleset_of(cfg)):
             print(p.name)
         return
 
@@ -73,7 +73,7 @@ def main():
         name = (f"{time.strftime('%Y%m%d_%H%M%S')}_{tag}_{args.a}-{args.bot_a}_vs_{args.b}-{args.bot_b}"
                 f"_s{seed}{'_stoch' if args.stochastic else ''}.jsonl")
         rec = recorder.record_duel(R, man, (args.a, args.b), (args.bot_a, args.bot_b), seed=seed, policy=policy,
-                                   path=out / name, **tm)
+                                   path=out / name, ruleset_name=ruleset_of(cfg), **tm)
         t = rec["trailer"]
         print(f"{name}: winner {t['winner']} ({t['end_reason']}, {t['seconds']:.1f}s)")
 

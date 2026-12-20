@@ -23,8 +23,8 @@ import torch
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python"))
 sys.path.insert(0, str(REPO / "tools"))
-from duelgym import core, ruleset  # noqa: E402
-from trainkit.ckpt import arch_kw, ruleset_of, sim_timing  # noqa: E402
+from duelgym import core  # noqa: E402
+from trainkit.ckpt import arch_kw, compile_rules_of, globals_override_of, ruleset_of, sim_timing  # noqa: E402
 
 
 def duel_policy(path, dev):
@@ -99,7 +99,7 @@ def main():
     a = ap.parse_args()
     dev = torch.device(a.device)
     ck = torch.load(a.ckpt, map_location=dev, weights_only=False)
-    R, man, _ = ruleset.compile_ruleset(ruleset_of(ck["config"]))
+    R, man, _ = compile_rules_of(ck["config"])
     arena = ck["config"].get("mode") == "arena"
     if arena:
         import eval_arena as ea
@@ -119,6 +119,9 @@ def main():
             continue
         if sim_timing(oc["config"]) != sim_timing(ck["config"]):
             print(f"skip {Path(other).name}: another decision timing {sim_timing(oc['config'])}")
+            continue
+        if globals_override_of(oc["config"]) != globals_override_of(ck["config"]):
+            print(f"skip {Path(other).name}: other server-timing globals {globals_override_of(oc['config'])}")
             continue
         if arena:
             r = arena_match(A, ea.load(other, R, dev)[0], R, man, a.games, dev, ck["config"])

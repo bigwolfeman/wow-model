@@ -49,6 +49,8 @@ Named values in the data (ABI 5):
   ("schools"), LEECH_PCT, MOD_ARMOR_FLAT; the class sheet's weapon_skill, defense_skill, resist, spell_hit_school and
   spell_power_school come from stats.compute_stats (the vanilla branch). compile_ruleset(globals_override={...}) changes
   globals for one compile (the trainer's knobs: latency, server grid).
+  ABI 18: effect "POWER_BURN" ("power": the power type it burns, "base": the burn, "value": damage per point burned:
+  Mana Burn); spell "hit_bonus" (% less miss chance for that spell: a talent's class mask, Shadow Focus).
 """
 from __future__ import annotations
 
@@ -81,6 +83,7 @@ class Manifest:
     auras: list[dict] = field(default_factory=list)
     procs: list[dict] = field(default_factory=list)
     classes: list[dict] = field(default_factory=list)
+    stances: list[str] = field(default_factory=list)   # display name per STANCES index (the aura that sets it)
 
     def spell_index(self, key: str) -> int:
         return next(i for i, s in enumerate(self.spells) if s["key"] == key)
@@ -167,7 +170,7 @@ SPELL_DEFAULTS = dict(cooldown_ms=0, cast_ms=0, gcd_ms=1500, range=[0, 0], speed
                       cd_category_ms=0, flags2=[], prevention=None, excl_aura=None, req_aura=None, schools=None,
                       target="enemy", excl_target_aura=None, range_enemy=0.0, pushback_red_pct=0.0, tgt_aura=None,
                       tgt_aura_own=False, tgt_aura_crit=0.0, tgt_aura_dmg_pct=0.0, max_targets=0, stances_not=[],
-                      binary=None)
+                      binary=None, hit_bonus=0.0)
 # Spell.dbc PreventionType: what silence (and school lockouts) or pacify block. Default: silence for
 # non-physical spells, pacify for physical abilities; "prevention": "none" for e.g. the PvP trinket.
 PREVENTIONS = {"none": [], "silence": ["PREV_SILENCE"], "pacify": ["PREV_PACIFY"]}
@@ -180,6 +183,64 @@ AURA_DEFAULTS = dict(duration_ms=0, period_ms=0, max_stacks=1, charges=0, dr=Non
                      dmg_class="none", dispel_resist=0, break_chance_div=0.0)
 # globals that are compiled from names rather than copied
 _GLOBAL_REFS = {"orb_aura"}
+
+
+# A short tag per aura effect type, to tell apart two visible auras of one class that share a name (Mind Flay's DoT and
+# its snare, Intimidating Shout's cower and its fear): the viewer shows "Mind Flay (snare)".
+_EFFECT_TAGS = {"STUN": "stun", "FEAR": "fear", "ROOT": "root", "SILENCE": "silence", "CONFUSE": "confuse",
+                "DISARM": "disarm", "PERIODIC_DAMAGE": "DoT", "PERIODIC_HEAL": "HoT", "MOD_HEAL_TAKEN_PCT": "healing taken",
+                "MOD_ATTACK_POWER": "attack power", "MOD_DMG_DONE_FLAT": "damage done", "ABSORB": "shield",
+                "PROC": "proc", "ENABLE_SPELL": "window", "MOD_ATTACK_SPEED_PCT": "attack speed"}
+
+
+def _aura_tag(a: dict) -> str:
+    for ef in a.get("effects", []):
+        t = ef["type"]
+        if t == "STUN" and "FEAR" in a.get("mechanic", []):
+            return "cower"   # Intimidating Shout's main target (20511: a stun aura with mechanic fear)
+        if t == "MOD_SPEED_PCT":
+            return "snare" if float(ef.get("value", 0)) < 0 else "speed"
+        if t in _EFFECT_TAGS:
+            return _EFFECT_TAGS[t]
+    if a.get("mechanic"):
+        return str(a["mechanic"][0]).lower()
+    return (a["effects"][0]["type"].lower().replace("_", " ") if a.get("effects") else a["key"])
+
+
+def _tag_twin_auras(entries: list[dict], auras: list[dict]) -> None:
+    """Adds "tag" to each visible aura whose class has another visible aura of the same name (see _EFFECT_TAGS)."""
+    groups: dict[tuple, list[int]] = {}
+    for i, m in enumerate(entries):
+        if not m["hidden"]:
+            groups.setdefault((m["class"], m["name"]), []).append(i)
+    for idx in groups.values():
+        if len(idx) < 2:
+            continue
+        tags = [_aura_tag(auras[i]) for i in idx]
+        for i, t in zip(idx, tags):
+            entries[i]["tag"] = t if tags.count(t) == 1 else entries[i]["key"].replace("_", " ")
+
+
+# The server and bot timing globals a training run may change per run (Hydra sim.globals_override; ABI 17). Every one
+# is 0 or a no-op in wotlk335. A run's override goes into its checkpoint config and its replays' header.
+TRAINER_GLOBALS = ("session_latency_ms", "input_delay_ms", "server_tick_ms", "map_update_ms", "bot_period_ms",
+                   "bot_reaction_ms", "obs_hp_norm")
+
+
+def check_trainer_globals(override) -> dict:
+    """A plain dict copy of a run's sim.globals_override; raises KeyError on a key outside TRAINER_GLOBALS."""
+    d = {str(k): v for k, v in dict(override or {}).items()}
+    bad = sorted(set(d) - set(TRAINER_GLOBALS))
+    if bad:
+        raise KeyError(f"sim.globals_override: unknown keys {bad}; known: {list(TRAINER_GLOBALS)}")
+    return d
+
+
+def default_timing(name: str) -> dict:
+    """The decision timing a ruleset runs at unless a caller says otherwise (ruleset.json "timing": tick_ms,
+    frame_skip); {} = the DuelCore defaults (upstream: 50 ms ticks, frame skip 2). vanilla1121: 50 ms, frame skip 1."""
+    rs = json.loads((RULES_DIR / name / "ruleset.json").read_text(encoding="utf-8"))
+    return {k: int(v) for k, v in (rs.get("timing") or {}).items() if not k.startswith("_")}
 
 
 def load_rule_set(name: str = "wotlk335") -> dict:
@@ -395,6 +456,7 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None, globals_ov
         sd.school_mask = sum(1 << SCHOOLS[n] for n in s["schools"]) if s["schools"] else 0   # lockouts
         sd.stance_mask = sum(1 << STANCES[n] for n in s["stances"])
         sd.stance_not_mask = sum(1 << STANCES[n] for n in s["stances_not"])   # ABI 17
+        sd.hit_bonus = float(s["hit_bonus"])   # ABI 18: SPELLMOD_RESIST_MISS_CHANCE (Shadow Focus's class mask)
         sd.cd_groups = group_bits(s["cd_groups"])
         cat = s["cd_category"]
         if cat:
@@ -404,6 +466,8 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None, globals_ov
         # crit multiplier (SpellCriticalDamageBonus / CalculateSpellDamageTaken):
         #   base (1.5 magic, 2.0 melee) * (1 + meta%) -> extra part * (1 + talent%) -> + 1
         base = 2.0 if (s["defense"] == "melee" or s["school"] == "physical") else g["spell_crit_mult"]
+        if g.get("stat_model") == "vanilla1121" and s["defense"] == "magic" and s["school"] == "physical":
+            base = g["spell_crit_mult"]   # DmgClass magic (Thunder Clap): x1.5 (Unit::GetCritMultiplier, U:3609-3622)
         bonus = 0.0 if s.get("pet") else sum(st.get("crit_dmg_bonus_pcts", [])) / 100.0   # pets: no meta gem
         sd.crit_mult = (base * (1.0 + bonus) - 1.0) * (1.0 + s["crit_dmg_bonus_pct"] / 100.0) + 1.0
         if len(s["effects"]) > core.MAX_EFFECTS:
@@ -442,6 +506,8 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None, globals_ov
             d.misc = int(misc)
         man.spells.append({"key": s["key"], "class": ck, "name": s.get("name", s["key"]), "wow_id": sd.wow_id,
                            "icon": s.get("icon", "")})
+        if "AUTO_REPEAT" in flags2:   # ABI 17: the viewer shows a wand as a running state, not as casts
+            man.spells[-1]["auto_repeat"] = True
         report.append({
             "class": ck, "spell": s.get("name", s["key"]), "icon": s.get("icon", ""),
             "cast_ms": sd.cast_ms, "cd_ms": sd.cooldown_ms,
@@ -451,6 +517,7 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None, globals_ov
         })
 
     class_idx = {cd["key"]: i for i, cd in enumerate(classes)}   # ABI 11: the class whose talents own an aura's resist
+    stance_names: dict[int, str] = {}
     for i, a in enumerate(auras):
         ck = a["_class"]
         ad = R.auras[i]
@@ -511,6 +578,11 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None, globals_ov
             d.misc = int(misc)
         man.auras.append({"key": a["key"], "class": ck, "name": a.get("name", a["key"]), "wow_id": ad.wow_id,
                           "icon": a.get("icon", ""), "hidden": "HIDDEN" in a["flags"]})
+        for ef in a["effects"]:   # the stance's display name: the first aura that sets it
+            if ef["type"] == "STANCE" and not stance_names.get(STANCES[ef["stance"]]):
+                stance_names[STANCES[ef["stance"]]] = a.get("name", a["key"])
+    man.stances = [stance_names.get(i) or n.title() for n, i in sorted(STANCES.items(), key=lambda kv: kv[1])]
+    _tag_twin_auras(man.auras, auras)
 
     for i, p in enumerate(procs):
         ck = p["_class"]
@@ -534,6 +606,8 @@ def compile_ruleset(name: str = "wotlk335", data: dict | None = None, globals_ov
         pd.ppm = float(p.get("ppm", 0.0))
         pd.spell = ref(sidx, ck, p.get("spell"), "spell")
         man.procs.append({"key": p["key"], "class": ck})
+        if pd.action == E["PA_TRIGGER_SPELL"] and pd.spell >= 0:   # the viewer names the spell a proc casts
+            man.procs[-1]["spell"] = int(pd.spell)
 
     for i, cd in enumerate(classes):
         ck = cd["key"]

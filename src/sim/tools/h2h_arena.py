@@ -25,11 +25,11 @@ import torch
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python"))
 sys.path.insert(0, str(REPO / "tools"))
-from duelgym import core, ruleset  # noqa: E402
+from duelgym import core  # noqa: E402
 import train_arena as ta  # noqa: E402
 import train_arena_lstm as tal  # noqa: E402
 import eval_arena as ea  # noqa: E402
-from trainkit.ckpt import arch_kw, ruleset_of_file  # noqa: E402
+from trainkit.ckpt import arch_kw, compile_rules_of_file  # noqa: E402
 
 
 def load_any(path, R, dev):
@@ -149,7 +149,7 @@ def main():
     if a.torch_threads:
         torch.set_num_threads(a.torch_threads)
     dev = torch.device(a.device)
-    R, man, _ = ruleset.compile_ruleset(ruleset_of_file(a.a))
+    R, man, _ = compile_rules_of_file(a.a)
     A = load_any(a.a, R, dev)
     B = load_any(a.b, R, dev)
     ca, cb = A[1]["config"], B[1]["config"]

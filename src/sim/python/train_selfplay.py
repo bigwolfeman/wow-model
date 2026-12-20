@@ -365,7 +365,8 @@ def run(cfg) -> dict:
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     dev = torch.device(cfg.device)
-    R, man, _ = ruleset.compile_ruleset(cfg.sim.ruleset)
+    globals_override = ruleset.check_trainer_globals(cfg.sim.get("globals_override"))   # server timing knobs
+    R, man, _ = ruleset.compile_ruleset(cfg.sim.ruleset, globals_override=globals_override)
     E = core.enums()
     run_dir = Path(cfg.run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -441,7 +442,7 @@ def run(cfg) -> dict:
     hydra_cfg = OmegaConf.to_container(cfg, resolve=True)
     config = legacy_config(cfg, tm)
     config.update(obs_dim=D, obs_names=sim.obs_names(), n_classes=int(R.n_classes), mask_dim=core.MASK_DIM,
-                  ruleset=cfg.sim.ruleset, cast_idx=cast_idx,
+                  ruleset=cfg.sim.ruleset, globals_override=globals_override, cast_idx=cast_idx,
                   sim=core.config_to_dict(sim.cfg), classes=[c["key"] for c in man.classes],
                   class_names=[c["class"] for c in man.classes], hydra=hydra_cfg, timing=tm.as_dict(),
                   trainer="train_selfplay.py")

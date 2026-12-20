@@ -8,7 +8,8 @@ Format "duel-replay/1":
              "o":[[x,y,active,timer_ms] x2]  (Shadow Sight orbs; only when the ruleset has them),
              "a":[[[aura_def,caster,remaining_ms,duration_ms,count],...] x2],
              "cd":[[slot cooldown ms...] x2], "p":[[spell,src,dst,land_ms,total_ms],...],
-             "e":[[type,src,dst,spell,aura,amount,outcome,flags,extra],...]}
+             "e":[[type,src,dst,spell,aura,amount,outcome,flags,extra],...],
+             "w":[[wand_spell,wand_target,next_shot_ms] x2]  (ABI 18; only while a unit's wand Shoot runs)}
   {"type":"end", "winner":..., "end_reason":..., "breakdown":{...}}
 
 A tick line is written for every engine tick (cfg.tick_ms, 50 ms by default), so the viewer can
@@ -21,6 +22,9 @@ ABI 9 header fields, all additive: "team_size", "teams" (env slots per team), "t
 in each of its 6 target slots: enemies 0-2, itself, allies 0-1, -1 = none), "healing" (the arena's healing rules:
 the 3.3.5a healing-done % and the growing dampening config). Frames of an arena with the growing dampening on add
 "dp": the dampening % at that tick.
+Header fields since ABI 18: "stances" (display name per stance index, unit row field 16), "globals" (the server timing
+globals the duel ran under: ruleset.TRAINER_GLOBALS); spells carry "auto_repeat" (wand Shoot), auras that share a
+visible name within a class carry "tag" ("snare", "DoT"), procs that cast a spell carry "spell".
 """
 from __future__ import annotations
 
@@ -32,7 +36,7 @@ from typing import Callable
 import numpy as np
 
 from . import core
-from .ruleset import Manifest
+from .ruleset import TRAINER_GLOBALS, Manifest
 
 POWER_NAMES = {0: "mana", 1: "rage", 3: "energy", 15: "none"}
 CLASS_COLORS = {"mage": "#69ccf0", "warrior": "#c79c6e", "rogue": "#fff569"}
@@ -67,6 +71,9 @@ def _frame(snap: core.Snapshot, events: list, n_slots: tuple, orbs: bool = False
     evs = [[int(e.type), int(e.src), int(e.dst), int(e.spell), int(e.aura), int(e.amount), int(e.outcome),
             int(e.flags), int(e.extra)] for e in events]
     fr = {"t": int(snap.tick), "u": units, "a": auras, "cd": cds, "p": proj, "e": evs}
+    wand = [[int(snap.u[k].wand_spell), int(snap.u[k].wand_target), int(snap.u[k].wand_ms)] for k in range(len(n_slots))]
+    if any(w[0] >= 0 for w in wand):   # ABI 18: a running wand (auto-repeat Shoot) per unit
+        fr["w"] = wand
     if orbs:
         fr["o"] = [[_r(o.x), _r(o.y), int(o.active), int(o.timer_ms)] for o in snap.orbs]
     if damp:
@@ -156,7 +163,9 @@ def record_duel(R: core.Ruleset, man: Manifest, classes: tuple[str, str], bots: 
                        for i, s in enumerate(man.spells)],
             "auras": [{**a, "duration_ms": int(R.auras[i].duration_ms),
                        "debuff": bool(R.auras[i].flags & E["AF_DEBUFF"])} for i, a in enumerate(man.auras)],
-            "procs": [{"key": x.get("key", ""), "class": x.get("class", "")} for x in man.procs],
+            "procs": [dict(x) for x in man.procs],   # key, class; "spell" = the spell a TRIGGER_SPELL proc casts
+            "stances": list(man.stances),   # display name per stance index (unit row field 16)
+            "globals": {k: _r(getattr(R.g, k), 3) for k in TRAINER_GLOBALS},   # the server timing it ran under
             "enums": {k: v for k, v in E.items() if k.split("_")[0] in ("EV", "OUT", "FAIL", "US", "MV", "FC")},
             "melee_range": R.g.melee_range,
             "orbs": {"radius": _r(R.g.orb_radius), "aura": int(R.g.orb_aura)} if orbs else None,
@@ -249,7 +258,9 @@ def record_arena(R: core.Ruleset, man: Manifest, comp, bots=None, seed: int = 1,
                        for i, s in enumerate(man.spells)],
             "auras": [{**a, "duration_ms": int(R.auras[i].duration_ms),
                        "debuff": bool(R.auras[i].flags & E["AF_DEBUFF"])} for i, a in enumerate(man.auras)],
-            "procs": [{"key": x.get("key", ""), "class": x.get("class", "")} for x in man.procs],
+            "procs": [dict(x) for x in man.procs],   # key, class; "spell" = the spell a TRIGGER_SPELL proc casts
+            "stances": list(man.stances),   # display name per stance index (unit row field 16)
+            "globals": {k: _r(getattr(R.g, k), 3) for k in TRAINER_GLOBALS},   # the server timing it ran under
             "enums": {k: v for k, v in E.items() if k.split("_")[0] in ("EV", "OUT", "FAIL", "US", "MV", "FC")},
             "melee_range": R.g.melee_range,
             "orbs": {"radius": _r(R.g.orb_radius), "aura": int(R.g.orb_aura)} if orbs else None,

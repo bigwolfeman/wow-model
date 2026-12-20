@@ -31,11 +31,11 @@ import torch
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python"))
 sys.path.insert(0, str(REPO / "tools"))
-from duelgym import core, ruleset  # noqa: E402
+from duelgym import core  # noqa: E402
 import eval_arena as ea  # noqa: E402
 import train_arena as ta  # noqa: E402
 import train_arena_lstm as tl  # noqa: E402
-from trainkit.ckpt import arch_kw, ruleset_of_file, sim_timing  # noqa: E402
+from trainkit.ckpt import arch_kw, compile_rules_of_file, sim_timing  # noqa: E402
 
 LP_LO, LP_NB = -20.0, 200   # log10 p histogram of the tracked abilities: 0.1 decade bins from 1e-20 to 1
 
@@ -182,7 +182,7 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     torch.set_num_threads(8)
-    R, man, _ = ruleset.compile_ruleset(ruleset_of_file(a.ckpt))
+    R, man, _ = compile_rules_of_file(a.ckpt)
     dev = torch.device(a.device)
     pol, ck, lstm = load(a.ckpt, R, dev)
     cfg = ck["config"]

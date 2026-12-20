@@ -35,7 +35,10 @@ const spellSide = (sp) => (sp >= 0 && KeyAuras.spellSide ? KeyAuras.spellSide(sp
 const friendlyCast = (sp, src, dst) => relation(src, dst) === "ally" && !!spellSide(sp);
 const isAbsorbAura = (def) => (KeyAuras.isAbsorb ? KeyAuras.isAbsorb(def) : false);
 const shieldColor = (def) => SHIELD_COLOR[KeyAuras.auraSchool ? KeyAuras.auraSchool(def) : ""] || "#dff0ff";
-const STANCES = ["Battle", "Defensive", "Berserker"];
+/* stance names per index (unit row field 16): the replay header's "stances" (ABI 18: the aura that sets each one,
+ * e.g. Shadowform); older replays have none and show the three warrior stances */
+let STANCES = ["Battle Stance", "Defensive Stance", "Berserker Stance", "Shadowform"];
+const stanceName = (i) => (i >= 0 ? STANCES[i] || `stance ${i}` : "");
 const SCHOOLS = ["Physical", "Holy", "Fire", "Nature", "Frost", "Shadow", "Arcane"];
 let R = null, H = null, E = {}, frames = [];
 let cur = 0, playing = false, lastNow = 0, accum = 0;
@@ -54,7 +57,13 @@ function revMap(prefix) {
 }
 const fmtS = (ms) => (ms / 1000).toFixed(1) + "s";
 const spellName = (i) => (i >= 0 && i < names.spells.length ? names.spells[i].name : "Melee");
-const auraName = (i) => (i >= 0 && i < names.auras.length ? names.auras[i].name : "");
+/* an aura's name; two visible auras of one class that share a name (Mind Flay's DoT and its snare) carry a "tag" in
+ * the header (ABI 18) that tells them apart: "Mind Flay (snare)" */
+const auraName = (i) => (i >= 0 && i < names.auras.length
+  ? names.auras[i].name + (names.auras[i].tag ? ` (${names.auras[i].tag})` : "") : "");
+const isAutoRepeat = (sp) => sp >= 0 && sp < names.spells.length && !!names.spells[sp].auto_repeat;
+/* a unit's running wand at frame f (ABI 18 frame key "w"): [spell, target, next shot ms] or null */
+const wandOf = (f, k) => (f.w && f.w[k] && f.w[k][0] >= 0 ? f.w[k] : null);
 // icon (when the local icons/ folder has it, see icons.js) + name
 const spellLabel = (i) => (i >= 0 && i < names.spells.length ? Icons.img(names.spells[i].icon) : "") + spellName(i);
 const auraLabel = (i) => (i >= 0 && i < names.auras.length ? Icons.img(names.auras[i].icon) : "") + auraName(i);
@@ -68,6 +77,7 @@ function parseReplay(text) {
 function load(rec, label) {
   R = rec; H = rec.header; frames = rec.frames; E = H.enums;
   names.spells = H.spells; names.auras = H.auras;
+  STANCES = Array.isArray(H.stances) ? H.stances : ["Battle Stance", "Defensive Stance", "Berserker Stance", "Shadowform"];
   rev = { ev: revMap("EV_"), out: revMap("OUT_"), fail: revMap("FAIL_") };
   NU = H.units.length; ARENA = H.mode === "arena" || NU > 2;
   TEAM = teamsOf(H);
@@ -151,19 +161,29 @@ function formatEvent(e) {
                          : { u: src, text: `${auraLabel(aura)} → ${who(dst)}${tail}` };
     }
     case "AURA_REMOVE": return { u: dst, text: `loses ${auraLabel(aura)}${flags & 1 ? " (removed early)" : ""}` };
-    case "CAST_START": return { u: src, text: `begins ${spellLabel(spell)} (${amount} ms)` };
+    case "CAST_START": return isAutoRepeat(spell)   // a wand: an ongoing state, the first shot after the wind-up
+      ? { u: src, text: `starts ${spellLabel(spell)} (first shot in ${amount} ms)` }
+      : { u: src, text: `begins ${spellLabel(spell)} (${amount} ms)` };
     case "CAST_SUCCESS": {   // a pet's spell (Freeze): its pet casts it; a spell on a friend names the friend
       const pa = petAuraOf(spell);
       const on = friendlyCast(spell, src, dst) ? ` → ${who(dst)}` : "";
+      if (isAutoRepeat(spell)) return { u: src, dim: true, text: `${spellLabel(spell)} fires` };   // each wand shot
       return { u: src, text: pa >= 0 ? `${auraLabel(pa)} casts ${spellLabel(spell)}` : `casts ${spellLabel(spell)}${on}` };
     }
     case "CAST_FAIL": return { u: src, dim: true, text: `${spellLabel(spell)} failed: ${rev.fail[extra] || extra}` };
-    case "CAST_INTERRUPT": return { u: src, text: `${spellLabel(spell)} interrupted (${rev.fail[extra] || extra})` };
-    case "PUSHBACK": return { u: dst, text: `${spellLabel(spell)} pushed back +${amount} ms (#${extra})` };
+    case "CAST_INTERRUPT": return isAutoRepeat(spell)   // a wand ends: another cast, moving, a lost target
+      ? { u: src, dim: true, text: `stops ${spellLabel(spell)}` }
+      : { u: src, text: `${spellLabel(spell)} interrupted (${rev.fail[extra] || extra})` };
+    case "PUSHBACK": {   // a cast bar is pushed back (+ms), a channel loses time (-ms)
+      const sign = amount > 0 ? "+" : amount < 0 ? "\u2212" : "";
+      return { u: dst, text: `${spellLabel(spell)} pushed back ${sign}${Math.abs(amount)} ms (#${extra})` };
+    }
     case "ENERGIZE": return { u: src, dim: flags & 1, text: `+${amount} power (${spell >= 0 ? spellLabel(spell) : auraLabel(aura)})` };
-    case "PROC": {   // procs without an aura (Ruthlessness, Relentless Strikes, poisons): the proc's own name
-      const pk = H.procs && H.procs[extra] ? H.procs[extra].key.replace(/_/g, " ") : "";
-      return { u: src, dim: aura < 0, text: aura >= 0 ? `proc → ${auraLabel(aura)}` : `proc: ${pk}` };
+    case "PROC": {   // procs without an aura (Ruthlessness, Blackout, Retaliation, poisons): the proc's own name
+      const pr = H.procs && H.procs[extra] ? H.procs[extra] : null;
+      const pk = pr ? pr.key.replace(/_/g, " ") : `#${extra}`;
+      const cast = pr && pr.spell >= 0 ? ` → ${spellLabel(pr.spell)}` : "";   // ABI 18: the spell a proc casts
+      return { u: src, dim: aura < 0, text: aura >= 0 ? `proc → ${auraLabel(aura)}` : `proc: ${pk}${cast}` };
     }
     case "HEAL": {   // a heal over time (aura) or a direct heal (spell); a friend's heal names the healer
       const what = aura >= 0 ? auraLabel(aura) : spellLabel(spell), crit = rev.out[outcome] === "CRIT" ? " (crit)" : "";
@@ -319,6 +339,19 @@ function healLine(k) {
 }
 const hasShield = (f, k) => f.a[k].some((a) => isAbsorbAura(a[0]));
 
+/* the cast bar: the cast in progress, else a running wand (striped, PALETTE.wand: the time to its next shot of the
+ * 1.8 s cycle), else idle */
+function castBar(f, k, u, casting, castPct, on, digits) {
+  const w = casting ? null : wandOf(f, k);
+  if (w) {
+    const cyc = Math.max(1, (names.spells[w[0]] || {}).cooldown_ms || 1800), pct = Math.max(0, 1 - w[2] / cyc) * 100;
+    return `<div class="bar cast wand"><div class="fill" style="width:${pct}%"></div>
+      <div class="label">${spellName(w[0])} ⟳ ${(w[2] / 1000).toFixed(digits)}s</div></div>`;
+  }
+  return `<div class="bar cast${casting ? "" : " idle"}"><div class="fill" style="width:${castPct}%"></div>
+      <div class="label">${casting ? `${spellName(u[U.CAST])}${on} ${(u[U.CREM] / 1000).toFixed(digits)}s` : "—"}</div></div>`;
+}
+
 function renderPanel(k) {
   if (COMPACT) return renderCompactPanel(k);
   const f = frames[cur], u = f.u[k], unit = H.units[k];
@@ -329,7 +362,7 @@ function renderPanel(k) {
   const st = u[U.ST];
   const flags = ["STUNNED", "ROOTED", "FROZEN", "SILENCED", "CHARGING", "STEALTHED", "FEARED", "CONFUSED", "DISARMED",
     "INVULN"].filter((s) => E["US_" + s] !== undefined && hasState(st, s));
-  const stance = u.length > U.STANCE && u[U.STANCE] >= 0 ? STANCES[u[U.STANCE]] + " Stance" : "";
+  const stance = u.length > U.STANCE ? stanceName(u[U.STANCE]) : "";
   const cp = u.length > U.CP && unit.power === "energy"
     ? `<span class="combo">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < u[U.CP] ? "on" : ""}"></i>`).join("")}</span>` : "";
   const locks = u.length > U.LOCKS && Array.isArray(u[U.LOCKS])
@@ -343,7 +376,7 @@ function renderPanel(k) {
   }).join("");
   const auras = f.a[k].filter((a) => !names.auras[a[0]].hidden)
     .sort((a, b) => (names.auras[b[0]].debuff - names.auras[a[0]].debuff))
-    .map((a) => `<div class="aura${names.auras[a[0]].debuff ? " debuff" : ""}"><span>${Icons.img(names.auras[a[0]].icon)}${names.auras[a[0]].name}${a[4] > 1 ? " ×" + a[4] : ""}</span>
+    .map((a) => `<div class="aura${names.auras[a[0]].debuff ? " debuff" : ""}"><span>${Icons.img(names.auras[a[0]].icon)}${auraName(a[0])}${a[4] > 1 ? " ×" + a[4] : ""}</span>
       <span class="t">${a[2] < 0 ? "∞" : fmtS(a[2])}</span></div>`).join("");
   const bd = (R.trailer.breakdown || {})[String(k)] || {};
   const total = Object.values(bd).reduce((s, v) => s + v.damage, 0) || 1;
@@ -360,8 +393,7 @@ function renderPanel(k) {
     <div class="muted">${unit.race ? unit.race + " " : ""}${unit.class} · ${unit.bot === "none" ? "agent" : "bot: " + unit.bot}${stance ? " · <b>" + stance + "</b>" : ""} ${cp}</div>
     <div class="bar hp${hasShield(f, k) ? " shielded" : ""}"><div class="fill" style="width:${hpPct}%"></div><div class="label">${Math.round(u[U.HP])} / ${unit.max_hp} (${hpPct.toFixed(0)}%)</div></div>
     <div class="bar ${unit.power}"><div class="fill" style="width:${powPct}%"></div><div class="label">${unit.power} ${Math.round(u[U.POW])} / ${unit.max_power}</div></div>
-    <div class="bar cast${casting ? "" : " idle"}"><div class="fill" style="width:${castPct}%"></div>
-      <div class="label">${casting ? `${spellName(u[U.CAST])} ${(u[U.CREM] / 1000).toFixed(2)}s` : "—"}</div></div>
+    ${castBar(f, k, u, casting, castPct, "", 2)}
     <div class="state-line">GCD ${u[U.GCD] > 0 ? fmtS(u[U.GCD]) : "ready"} · speed ${(u[U.SPD] * 100).toFixed(0)}%
       ${flags.length ? " · <b>" + flags.join(" ") + "</b>" : ""}${u[U.OOB] > 0 ? ` · <b style="color:var(--bad)">out of bounds ${fmtS(u[U.OOB])}</b>` : ""}${queued}
       ${locks ? `<br><b style="color:var(--bad)">${locks}</b>` : ""}</div>
@@ -384,7 +416,7 @@ function renderCompactPanel(k) {
   const st = u[U.ST], dead = hasState(st, "DEAD");
   const flags = ["STUNNED", "ROOTED", "FROZEN", "SILENCED", "CHARGING", "STEALTHED", "FEARED", "CONFUSED", "DISARMED", "INVULN"]
     .filter((s) => E["US_" + s] !== undefined && hasState(st, s));
-  const stance = u.length > U.STANCE && u[U.STANCE] >= 0 ? STANCES[u[U.STANCE]] : "";
+  const stance = u.length > U.STANCE ? stanceName(u[U.STANCE]).replace(/ Stance$/, "") : "";
   const cp = u.length > U.CP && unit.power === "energy"
     ? `<span class="combo">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < u[U.CP] ? "on" : ""}"></i>`).join("")}</span>` : "";
   const ct = casting ? castTgt[k][cur] : -1, on = casting && friendlyCast(u[U.CAST], k, ct) ? ` → ${unitTag(ct)}` : "";
@@ -398,7 +430,7 @@ function renderCompactPanel(k) {
   }).join("");
   const chips = f.a[k].filter((a) => !names.auras[a[0]].hidden)
     .sort((a, b) => (names.auras[b[0]].debuff - names.auras[a[0]].debuff))
-    .map((a) => `<span class="aura${names.auras[a[0]].debuff ? " debuff" : ""}${isAbsorbAura(a[0]) ? " shield" : ""}">${Icons.img(names.auras[a[0]].icon)}${names.auras[a[0]].name}${a[4] > 1 ? " ×" + a[4] : ""}<span class="t">${a[2] < 0 ? "∞" : fmtS(a[2])}</span></span>`).join("");
+    .map((a) => `<span class="aura${names.auras[a[0]].debuff ? " debuff" : ""}${isAbsorbAura(a[0]) ? " shield" : ""}">${Icons.img(names.auras[a[0]].icon)}${auraName(a[0])}${a[4] > 1 ? " ×" + a[4] : ""}<span class="t">${a[2] < 0 ? "∞" : fmtS(a[2])}</span></span>`).join("");
   const bd = (R.trailer.breakdown || {})[String(k)] || {};
   const total = Object.values(bd).reduce((s, v) => s + v.damage, 0) || 1;
   const rows = Object.entries(bd).sort((a, b) => b[1].damage - a[1].damage)
@@ -411,8 +443,7 @@ function renderCompactPanel(k) {
       : ` · GCD ${u[U.GCD] > 0 ? fmtS(u[U.GCD]) : "ready"}${Math.abs(u[U.SPD] - 1) > 0.005 ? ` · speed ${(u[U.SPD] * 100).toFixed(0)}%` : ""}${flags.length ? " · <b>" + flags.join(" ") + "</b>" : ""}`}</div>
     <div class="bar hp${hasShield(f, k) ? " shielded" : ""}"><div class="fill" style="width:${hpPct}%"></div><div class="label">${Math.round(u[U.HP])} / ${unit.max_hp} (${hpPct.toFixed(0)}%)</div></div>
     <div class="bars2"><div class="bar ${unit.power}"><div class="fill" style="width:${powPct}%"></div><div class="label">${unit.power} ${Math.round(u[U.POW])}${cp}</div></div>
-      <div class="bar cast${casting ? "" : " idle"}"><div class="fill" style="width:${castPct}%"></div>
-      <div class="label">${casting ? `${spellName(u[U.CAST])}${on} ${(u[U.CREM] / 1000).toFixed(1)}s` : "—"}</div></div></div>
+      ${castBar(f, k, u, casting, castPct, on, 1)}</div>
     <div class="cdgrid">${cells}</div>
     <div class="auras chips">${chips || '<span class="muted">no auras</span>'}</div>
     <details class="bd" data-k="${k}"${bdOpen[k] ? " open" : ""}><summary>damage <b>${cumDmg[cur][k]}</b>${heal ? " · " + heal : ""}</summary>
@@ -764,6 +795,15 @@ function drawArena() {
       g.fillStyle = "#000"; g.fillRect(x - bw / 2, below, bw, 5);
       g.fillStyle = "#f0b232"; g.fillRect(x - bw / 2, below, bw * cp, 5);
       g.fillStyle = "#f0d68a"; g.fillText(spellName(u[U.CAST]), x, below + 16);
+      below += 22;
+    } else if (wandOf(f, k)) {   // a running wand: a striped bar that fills to the next shot
+      const w = wandOf(f, k), cyc = Math.max(1, (names.spells[w[0]] || {}).cooldown_ms || 1800);
+      const cp = Math.max(0, 1 - w[2] / cyc);
+      g.fillStyle = "#000"; g.fillRect(x - bw / 2, below, bw, 5);
+      g.fillStyle = PALETTE.wand; g.fillRect(x - bw / 2, below, bw * cp, 5);
+      g.fillStyle = "#000";
+      for (let sx0 = x - bw / 2 + 3; sx0 < x - bw / 2 + bw * cp; sx0 += 6) g.fillRect(sx0, below, 2, 5);   // stripes
+      g.fillStyle = PALETTE.wand; g.fillText(spellName(w[0]) + " ⟳", x, below + 16);
       below += 22;
     }
     below = drawAuraRow(g, f.a[k], x, below) || below;

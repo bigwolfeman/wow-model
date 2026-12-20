@@ -251,7 +251,10 @@ def _caption(it: int, rec: dict, matchup: str, why: str, score: float) -> str:
         res = f"team {'AB'[w]} won" if w in (0, 1) else "no winner"
     else:
         res = f"{h['units'][w]['name']} won" if w in (0, 1) else "no winner"
-    s = f"it {it} · {matchup.replace('_vs_', ' vs ')} · {res} ({tr.get('end_reason')}, {tr.get('seconds', 0):.0f} s)"
+    cfg = h.get("config") or {}   # the rules and decision rate the replay was recorded under (trainkit.ckpt)
+    hz = 1000.0 / max(1, int(cfg.get("tick_ms", 50)) * int(cfg.get("frame_skip", 2)))
+    s = (f"it {it} · {h.get('ruleset', 'wotlk335')} {hz:g} Hz · {matchup.replace('_vs_', ' vs ')} · {res} "
+         f"({tr.get('end_reason')}, {tr.get('seconds', 0):.0f} s)")
     return s + (f" · weird: {why} (score {score:.1f})" if why else "")
 
 

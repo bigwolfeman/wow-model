@@ -6,15 +6,16 @@
   "power": "rage",
   "autoattack": true,
   "_sources": "Values: CMaNGOS Classic Spell.dbc 1.12.1/5875 (sql/base/dbc/original_data/Spell.sql, read through the scratch sqlite of the spec). Behaviour: celguar/mangos-classic 3e0e725 (paths under src/game/). Build and gear: docs/research/vanilla1121-shadow-arms-spec.md sections 2.2, 2.4, 2.5, 4. Facing: the warrior's melee abilities, Charge and Intercept are in spell_facing (sql/base/mangos.sql); shouts are not.",
-  "_build": "Orc 31/20/0 axe 'Mortal Strike Duelist' (spec 2.2), Arcanite Reaper, Rank 10 set + pre-raid blues. Trainer ranks only (Heroic Strike R8, Battle Shout R6). Starts in Battle Stance with Battle Shout (202 AP, folded into the sheet: 3 min with Booming Voice outlasts a duel). Tactical Mastery 5/5 keeps 25 rage on a stance change. Not modelled: Shield Bash / Shield Wall (need a weapon swap), Disarm (removes the main hand only: no effect on a wand priest), Thunder Clap / Demoralizing Shout (attack speed and AP of a caster), Cleave / Sweeping Strikes / Retaliation (no second target, no value against a caster), Battle Shout recast (folded), the bow.",
+  "_build": "Orc 31/20/0 axe 'Mortal Strike Duelist' (spec 2.2), Arcanite Reaper, Rank 10 set + pre-raid blues. Trainer ranks only (Heroic Strike R8, Battle Shout R6). Starts in Battle Stance with Battle Shout up (passive battle_shout_buff: 202 AP for 3 min with Booming Voice, cast before the duel; the battle_shout slot recasts it). Tactical Mastery 5/5 keeps 25 rage on a stance change. Disarm (main hand only: no effect on a wand priest), Thunder Clap and Demoralizing Shout (melee speed and AP: worth something in the warrior mirror) and Retaliation (shares the 30 min category 132 with Recklessness) are in the kit. Not modelled: Shield Bash / Shield Wall (need a weapon swap), Cleave / Sweeping Strikes (no second target), the bow.",
   "slots": [
     "charge", "intercept", "mortal_strike", "overpower", "rend", "hamstring", "piercing_howl", "heroic_strike",
     "slam", "execute", "sunder_armor", "whirlwind", "pummel", "intimidating_shout", "berserker_rage", "bloodrage",
     "recklessness", "battle_stance", "defensive_stance", "berserker_stance", "blood_fury",
+    "disarm", "thunder_clap", "demoralizing_shout", "retaliation", "battle_shout",
     "common:pvp_trinket_warrior"
   ],
   "passives": [
-    "battle_stance_aura", "talent_deep_wounds", "talent_overpower_dodge", "talent_improved_hamstring",
+    "battle_stance_aura", "battle_shout_buff", "talent_deep_wounds", "talent_overpower_dodge", "talent_improved_hamstring",
     "talent_enrage", "talent_blood_craze", "talent_anger_management", "racial_hardiness"
   ],
   "spells": [
@@ -157,9 +158,9 @@
     },
     {
       "key": "recklessness", "name": "Recklessness", "wow_id": 1719, "icon": "ability_criticalstrike",
-      "_doc": "+100 % melee crit (aura 52), +20 % damage taken (aura 87 BP 19 + 1, all schools), immune fear (AttributesEx 0x8000 removes it) for 15 s; category 132 cooldown 30 min, GCD, Berserker Stance.",
+      "_doc": "+100 % melee crit (aura 52), +20 % damage taken (aura 87 BP 19 + 1, all schools), immune fear (AttributesEx 0x8000 removes it) for 15 s; category 132 cooldown 30 min (CategoryRecoveryTime 1800000, shared with Retaliation 20230), GCD, Berserker Stance.",
       "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 1800000, "gcd_ms": 1500,
-      "stances": ["berserker"], "flags": ["NO_TARGET"],
+      "stances": ["berserker"], "flags": ["NO_TARGET"], "cd_category": "warrior_132", "cd_category_ms": 1800000,
       "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "recklessness_buff"}]
     },
     {
@@ -190,6 +191,50 @@
         {"type": "APPLY_AURA", "target": "SELF", "aura": "blood_fury_buff"},
         {"type": "APPLY_AURA", "target": "SELF", "aura": "blood_fury_debuff"}
       ]
+    },
+    {
+      "key": "disarm", "name": "Disarm", "wow_id": 676, "icon": "ability_warrior_disarm",
+      "_doc": "20 rage (ManaCost 200), category 109 cooldown 60 s (CategoryRecoveryTime 60000), GCD (StartRecoveryCategory 133), Defensive Stance (Stances 0x20000), melee range (RangeIndex 2), in spell_facing. DmgClass melee: the yellow roll (miss, dodge, parry). PreventionType pacify. Aura 67 MOD_DISARM for 10 s: the main hand only, so a wand priest keeps Shoot (Aura::HandleAuraModDisarm, Spells/SpellAuras.cpp).",
+      "school": "physical", "defense": "melee", "power": "rage", "cost": 20, "cooldown_ms": 60000, "gcd_ms": 1500,
+      "category": 109, "stances": ["defensive"], "flags": ["REQ_FACING", "MELEE_RANGE"],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY", "aura": "disarm_debuff"}]
+    },
+    {
+      "key": "thunder_clap", "name": "Thunder Clap", "wow_id": 11581, "icon": "spell_nature_thunderclap",
+      "_doc": "R6: 103 physical damage (Effect 2 SCHOOL_DAMAGE, BP 102 + 1, no AP) and attack speed -10 % for 30 s (aura 138 MOD_HASTE BP -11 + 1: melee swings only; DurationIndex 9) on at most 4 enemies (MaxAffectedTargets) in 8 yd (EffectRadiusIndex 14). 20 rage, category 49 cooldown 4 s, GCD, Battle Stance (Stances 0x10000). DmgClass magic: a spell hit roll, the spell crit of the physical school x1.5 (Unit::CalculateSpellCritChance, Unit.cpp:3898-3923; GetCritMultiplier U:3609-3622), SpellDamageBonusDone, so no Two-Handed Weapon Specialization (it skips a %-done aura that needs an item, U:7157-7168); the crit bonus, then armor (physical school, U:1859-1871): 58 vs 4251 armor, 86 on a crit. PreventionType silence. No facing.",
+      "school": "physical", "defense": "magic", "power": "rage", "cost": 20, "cooldown_ms": 4000, "gcd_ms": 1500,
+      "category": 49, "stances": ["battle"], "prevention": "silence", "flags": ["NO_TARGET"], "max_targets": 4,
+      "effects": [
+        {"type": "SCHOOL_DAMAGE", "target": "ENEMY_AOE", "radius": 8, "base": [103, 103], "coef": 0.0},
+        {"type": "APPLY_AURA", "target": "ENEMY_AOE", "radius": 8, "aura": "thunder_clap_debuff"}
+      ]
+    },
+    {
+      "key": "demoralizing_shout", "name": "Demoralizing Shout", "wow_id": 11556, "icon": "ability_warrior_warcry",
+      "_doc": "R5: attack power -146 (aura 99, BP -141 + (60 - SpellLevel 54) x RealPointsPerLevel -1 + 1; WorldObject::CalculateSpellEffectValue, Entities/Object.cpp:2972-3020) on enemies in 15 yd (EffectRadiusIndex 13 = 10 yd, Booming Voice 5/5 12838 +50 % radius and duration: family mask 0x30000) for 45 s (DurationIndex 9 = 30 s). 10 rage, GCD, any stance, no facing. DmgClass magic (a spell hit roll), PreventionType silence, Dispel 0.",
+      "school": "physical", "defense": "magic", "power": "rage", "cost": 10, "gcd_ms": 1500, "prevention": "silence",
+      "flags": ["NO_TARGET"],
+      "effects": [{"type": "APPLY_AURA", "target": "ENEMY_AOE", "radius": 15, "aura": "demoralizing_shout_debuff"}]
+    },
+    {
+      "key": "retaliation", "name": "Retaliation", "wow_id": 20230, "icon": "ability_warrior_challange",
+      "_doc": "15 s (DurationIndex 8), 30 charges (ProcCharges), ProcFlags 40 (melee hits and melee spell hits taken): each one casts 20240 at the attacker (RetaliationWarrior, Spells/Scripts/Scripting/ClassScripts/Warrior.cpp:63-74, with TRIGGERED_IGNORE_HIT_CALCULATION / IGNORE_GCD / IGNORE_COSTS). The script fails only when the warrior faces the attacker's back (WorldObject::IsFacingTargetsBack, Entities/Object.cpp:1533-1547), which a melee hit (the attacker faces it) never is; nothing checks a stun. No rage, category 132 cooldown 30 min shared with Recklessness, GCD, Battle Stance (Stances 0x10000), PreventionType pacify.",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 0, "cooldown_ms": 1800000, "gcd_ms": 1500,
+      "stances": ["battle"], "flags": ["NO_TARGET"], "cd_category": "warrior_132", "cd_category_ms": 1800000,
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "retaliation_buff"}]
+    },
+    {
+      "key": "retaliation_strike", "name": "Retaliation", "wow_id": 20240, "icon": "ability_warrior_challange",
+      "_doc": "SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL (17) +0: the main-hand weapon roll at its own speed, DmgClass melee (melee crit x2), no hit roll (IGNORE_HIT_CALCULATION in the script: defense none).",
+      "school": "physical", "defense": "none", "power": "none", "cost": 0, "gcd_ms": 0,
+      "effects": [{"type": "WEAPON_DAMAGE", "target": "ENEMY", "value": 1.0, "normalized": false}]
+    },
+    {
+      "key": "battle_shout", "name": "Battle Shout", "wow_id": 11551, "icon": "ability_warrior_battleshout",
+      "_doc": "R6: attack power 202 for 3 min on the warrior (aura 99: BP 184 + (60 - SpellLevel 52) x RealPointsPerLevel 1 + 1 = 193, Improved Battle Shout 1/5 12318 +5 % = int(202.65); DurationIndex 4 = 2 min, Booming Voice 5/5 +50 % = 3 min; radius 20 yd + 50 %). 10 rage, GCD, any stance, DmgClass magic, PreventionType silence, Dispel 0. The duel starts with it (passive battle_shout_buff, cast before the duel); this slot recasts it in combat.",
+      "school": "physical", "defense": "none", "power": "rage", "cost": 10, "gcd_ms": 1500, "prevention": "silence",
+      "flags": ["NO_TARGET"],
+      "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "battle_shout_buff"}]
     },
     {
       "key": "charge_stun_spell", "name": "Charge Stun", "wow_id": 7922, "icon": "spell_frost_stun",
@@ -324,7 +369,7 @@
     },
     {
       "key": "blood_fury_buff", "name": "Blood Fury", "wow_id": 23234, "icon": "racial_orc_berserkerstrength",
-      "_doc": "+int(25 x total AP / 100) for 15 s (DurationIndex 8). coef reads the sheet attack power (Battle Shout included) at the cast.",
+      "_doc": "+int(25 x total AP / 100) for 15 s (DurationIndex 8). coef reads the total attack power at the cast: the sheet plus every attack power aura (Battle Shout, an enemy Demoralizing Shout).",
       "duration_ms": 15000, "effects": [{"type": "MOD_ATTACK_POWER", "value": 0, "coef": 0.25}]
     },
     {
@@ -332,6 +377,34 @@
       "_doc": "SPELL_AURA_MOD_HEALING_PCT -50 (BP -51 + 1) for 25 s (DurationIndex 63)",
       "duration_ms": 25000, "flags": ["DEBUFF"], "dispel": "none",
       "effects": [{"type": "MOD_HEAL_TAKEN_PCT", "value": -50}]
+    },
+    {
+      "key": "disarm_debuff", "name": "Disarm", "wow_id": 676, "icon": "ability_warrior_disarm",
+      "_doc": "aura 67 MOD_DISARM for 10 s (DurationIndex 1), Mechanic 3 (disarm), DR group disarm (GetDiminishingReturnsGroupForSpell, Spells/SpellMgr.cpp:2699-2700; DRTYPE_PLAYER), Dispel 0. The main hand only.",
+      "duration_ms": 10000, "dmg_class": "melee", "mechanic": ["DISARM"], "flags": ["DEBUFF"], "dr": "DISARM",
+      "dispel": "none", "effects": [{"type": "DISARM", "hands": ["main"]}]
+    },
+    {
+      "key": "thunder_clap_debuff", "name": "Thunder Clap", "wow_id": 11581, "icon": "spell_nature_thunderclap",
+      "_doc": "aura 138 MOD_HASTE -10 % (BP -11 + 1) for 30 s: melee swings only, not the wand (ranged haste is aura 140)",
+      "duration_ms": 30000, "dmg_class": "magic", "flags": ["DEBUFF"], "dispel": "none",
+      "effects": [{"type": "MOD_ATTACK_SPEED_PCT", "value": -10}]
+    },
+    {
+      "key": "demoralizing_shout_debuff", "name": "Demoralizing Shout", "wow_id": 11556, "icon": "ability_warrior_warcry",
+      "_doc": "aura 99 MOD_ATTACK_POWER -146 for 45 s (Booming Voice)",
+      "duration_ms": 45000, "dmg_class": "magic", "flags": ["DEBUFF"], "dispel": "none",
+      "effects": [{"type": "MOD_ATTACK_POWER", "value": -146}]
+    },
+    {
+      "key": "retaliation_buff", "name": "Retaliation", "wow_id": 20230, "icon": "ability_warrior_challange",
+      "_doc": "15 s, 30 charges, one spent per counterattack (proc retaliation)",
+      "duration_ms": 15000, "charges": 30, "effects": [{"type": "PROC", "proc": "retaliation"}]
+    },
+    {
+      "key": "battle_shout_buff", "name": "Battle Shout", "wow_id": 11551, "icon": "ability_warrior_battleshout",
+      "_doc": "aura 99 MOD_ATTACK_POWER +202 for 3 min (R6, Improved Battle Shout 1/5, Booming Voice 5/5), Dispel 0",
+      "duration_ms": 180000, "dispel": "none", "effects": [{"type": "MOD_ATTACK_POWER", "value": 202}]
     },
     {
       "key": "enrage_buff", "name": "Enrage", "wow_id": 14204, "icon": "spell_shadow_unholyfrenzy",
@@ -401,6 +474,11 @@
       "key": "blood_craze", "_doc": "16492: ProcFlags 139944, spell_proc_event 16487 procEx 2 (crit taken) -> 16491",
       "events": ["TAKE_DAMAGE"], "require": ["TAKEN_CRIT"], "chance": 100, "action": "APPLY_AURA_SELF",
       "aura": "blood_craze_hot"
+    },
+    {
+      "key": "retaliation", "_doc": "20230: ProcFlags 40 (PROC_FLAG_TAKEN_MELEE_HIT | TAKEN_MELEE_SPELL_HIT), no spell_proc_event row (a hit or a crit) -> 20240 at the attacker, one charge each (RetaliationWarrior, Warrior.cpp:63-74; no front or stun check that a melee hit can fail)",
+      "events": ["WHITE", "YELLOW"], "require": ["TAKE_DAMAGE"], "chance": 100, "action": "TRIGGER_SPELL",
+      "spell": "retaliation_strike"
     }
   ],
   "talents": [
@@ -421,11 +499,11 @@
     {"name": "Sweeping Strikes", "rank": "1/1", "mods": []},
     {"name": "Improved Hamstring", "rank": "3/3", "mods": []},
     {"name": "Mortal Strike", "rank": "1/1", "mods": []},
-    {"name": "Booming Voice", "rank": "5/5", "mods": [], "_doc": "Battle Shout lasts 3 min (folded buff)"},
+    {"name": "Booming Voice", "rank": "5/5", "mods": [], "_doc": "12838: Battle Shout and Demoralizing Shout duration and radius +50 % (family mask 0x30000; folded into battle_shout_buff 3 min, demoralizing_shout_debuff 45 s and the shout radii)"},
     {"name": "Cruelty", "rank": "5/5", "mods": [], "_doc": "loadout talent_stats melee_crit 5"},
     {"name": "Piercing Howl", "rank": "1/1", "mods": []},
     {"name": "Blood Craze", "rank": "3/3", "mods": []},
-    {"name": "Improved Battle Shout", "rank": "1/5", "mods": [], "_doc": "Battle Shout 193 x 1.05 = 202 AP (folded buff)"},
+    {"name": "Improved Battle Shout", "rank": "1/5", "mods": [], "_doc": "12318: Battle Shout 193 x 1.05 = 202 AP (folded into battle_shout_buff)"},
     {"name": "Enrage", "rank": "5/5", "mods": []},
     {"name": "Gloves 22868 (22778)", "rank": "item", "mods": [{"spell": "hamstring", "field": "cost", "add": -3}]},
     {"name": "Rank 10 set 4 pc", "rank": "set", "_doc": "Intercept cooldown -5 s (ItemSet 537, med confidence: spec 2.4)",
@@ -440,7 +518,7 @@
        "stats": {"strength": 119, "agility": 27, "stamina": 184, "attack_power": 184, "crit_pct": 11, "hit_pct": 3,
                  "armor": 4043}}
     ],
-    "buffs": [{"name": "Battle Shout R6 (Improved Battle Shout 1/5)", "attack_power": 202}],
+    "buffs": [],
     "talent_stats": {"melee_crit": 10, "parry": 2},
     "weapon": {"min": 153, "max": 256, "speed": 3.8, "type": "2h", "kind": "axe"},
     "weapon_skill": 305,

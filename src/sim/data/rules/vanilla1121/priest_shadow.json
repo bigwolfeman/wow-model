@@ -7,12 +7,12 @@
   "autoattack": false,
   "healer": false,
   "_sources": "Values: CMaNGOS Classic Spell.dbc 1.12.1/5875 (sql/base/dbc/original_data/Spell.sql, read through the scratch sqlite of the spec) and SpellDuration/SpellRange/SpellRadius (spec section 0). Behaviour: celguar/mangos-classic 3e0e725 (paths under src/game/). Build and gear: docs/research/vanilla1121-shadow-arms-spec.md sections 2.1, 2.4, 2.5, 3. Facing: only spells in the core's spell_facing table need the target in front (Spells/Spell.cpp:6313-6315; sql/base/mangos.sql spell_facing): Mind Blast, Mind Flay, Shoot.",
-  "_build": "Undead 18/0/33 'Shadow PvP with Improved Inner Fire' (spec 2.1), Rank 10 set + pre-raid blues. Trainer ranks only (no AQ books). Pre-duel self buffs: Inner Fire (passive aura with its 20 charges), Touch of Weakness (passive aura, 1 charge), Shadowform (passive stance aura); Power Word: Fortitude (+70 Stamina) and Shadow Protection (+60 shadow resistance) are folded into the sheet (30 / 10 min, the warrior cannot dispel). Not modelled: Fade and Mana Burn (no threat; the warrior has no mana), Fear Ward / Desperate Prayer (not Undead), Hex of Weakness (Troll), melee swings (no value with a 2.4 s caster mace).",
+  "_build": "Undead 18/0/33 'Shadow PvP with Improved Inner Fire' (spec 2.1), Rank 10 set + pre-raid blues. Trainer ranks only (no AQ books). Pre-duel self buffs: Inner Fire (passive aura with its 20 charges), Touch of Weakness (passive aura, 1 charge), Shadowform (passive stance aura); Power Word: Fortitude (+70 Stamina) and Shadow Protection (+60 shadow resistance) are folded into the sheet (30 / 10 min, the warrior cannot dispel). Mana Burn is in the kit (it needs a mana target: a priest mirror; Spell::CheckCast). Not modelled: Fade (no threat), Fear Ward / Desperate Prayer (not Undead), Hex of Weakness (Troll), melee swings (no value with a 2.4 s caster mace).",
   "slots": [
     "shadow_word_pain", "mind_blast", "mind_flay", "vampiric_embrace", "devouring_plague", "shoot",
     "psychic_scream", "silence", "power_word_shield", "renew", "flash_heal", "greater_heal", "dispel_magic",
     "inner_fire", "touch_of_weakness", "inner_focus", "shadowform", "will_of_the_forsaken",
-    "common:pvp_trinket_priest"
+    "common:pvp_trinket_priest", "mana_burn"
   ],
   "passives": [
     "shadowform_aura", "inner_fire_buff", "touch_of_weakness_buff", "talent_blackout", "talent_shadow_weaving",
@@ -160,6 +160,13 @@
       "school": "shadow", "defense": "none", "power": "mana", "cost": 0, "cooldown_ms": 120000, "gcd_ms": 1500,
       "flags": ["NO_TARGET"], "flags2": ["ESCAPE"], "prevention": "none",
       "effects": [{"type": "APPLY_AURA", "target": "SELF", "aura": "wotf_aura"}]
+    },
+    {
+      "key": "mana_burn", "name": "Mana Burn", "wow_id": 10876, "icon": "spell_shadow_manaburn",
+      "_doc": "R5 10876: burns 746-788 mana (BP 737 + int(4 levels x RealPointsPerLevel 2.1) = 745, + irand(1, DieSides 43); SpellLevel 56, MaxLevel 61: WorldObject::CalculateSpellEffectValue, Entities/Object.cpp:2972-3020) and deals int(burned x EffectMultipleValue 0.5) shadow damage with the % modifiers and no spell power (no bonus coefficient: Unit::SpellBonusWithCoeffs, Unit.cpp:7090-7127) and no crit (IsSpellEffectAbleToCrit has no POWER_BURN, Spells/SpellMgr.h:307-325): Spell::EffectPowerBurn, Spells/SpellEffects.cpp:1807-1832. Binary (IsSpellEffectDamage leaves POWER_BURN out, SpellMgr.h:644, so IsBinarySpell, SpellMgr.h:726): the full resistance % is a miss chance and no partial resist. A target without mana: SPELL_FAILED_BAD_TARGETS (Spell::CheckCast, Spells/Spell.cpp:5534-5541), so it never goes at the warrior. 3 s cast (CastingTimeIndex 14), InterruptFlags 15 (pushback, interruptible), 270 mana, 30 yd (RangeIndex 4), GCD (StartRecoveryCategory 133), castable in Shadowform (Stances 0x8000000), PreventionType silence. Family flags 0x10: not in the masks of Darkness, Shadow Weaving, Shadow Focus or Blackout.",
+      "school": "shadow", "defense": "magic", "power": "mana", "cost": 270, "cast_ms": 3000, "gcd_ms": 1500,
+      "range": [0, 30],
+      "effects": [{"type": "POWER_BURN", "target": "ENEMY", "power": "mana", "base": [746, 788], "value": 0.5}]
     },
     {
       "key": "blackout_spell", "name": "Blackout", "wow_id": 15269, "icon": "spell_shadow_gathershadows",
@@ -357,7 +364,8 @@
      "mods": [{"aura": "swp_dot", "field": "duration_ms", "add": 6000},
               {"aura": "swp_dot", "field": "effects.0.value", "add": 284},
               {"aura": "swp_dot", "field": "effects.0.coef", "add": 0.334}]},
-    {"name": "Shadow Focus", "rank": "3/5", "mods": [], "_doc": "loadout spell_hit_school shadow 6 (SPELLMOD_RESIST_MISS_CHANCE)"},
+    {"name": "Shadow Focus", "rank": "3/5", "_doc": "15328: SPELLMOD_RESIST_MISS_CHANCE +6 (BP 5 + 1) on its class mask EffectItemType 0x68B8000 (Player::ApplySpellMod through SpellModifier::isAffectedOnSpell, Entities/Player.cpp:345-352; no spell_affect row in sql/base/mangos.sql): SW:P 0x8000, Psychic Scream 0x10000, Mind Flay 0x800000, Devouring Plague 0x2000000, Silence / Vampiric Embrace / Touch of Weakness / Shadow Weaving 0x4000000, the Touch of Weakness strike 0x80000. Not Mind Blast (0x2000), Mana Burn (0x10) or the Blackout stun (0).",
+     "mods": [{"spells": ["shadow_word_pain", "psychic_scream", "mind_flay", "devouring_plague", "silence", "vampiric_embrace", "touch_of_weakness", "tow_strike", "shadow_weaving_spell"], "field": "hit_bonus", "add": 6}]},
     {"name": "Improved Psychic Scream", "rank": "2/2", "mods": [{"spell": "psychic_scream", "field": "cooldown_ms", "add": -4000}]},
     {"name": "Improved Mind Blast", "rank": "2/5", "mods": [{"spell": "mind_blast", "field": "cooldown_ms", "add": -1000}]},
     {"name": "Mind Flay", "rank": "1/1", "mods": []},
@@ -388,7 +396,6 @@
       {"name": "Power Word: Fortitude R6 (Improved 2/2)", "stamina": 70},
       {"name": "Shadow Protection R3", "resist_shadow": 60}
     ],
-    "spell_hit_school": {"shadow": 6},
     "regen_interrupt_pct": 10,
     "weapon": {"min": 69, "max": 129, "speed": 2.4, "type": "1h", "kind": "mace"},
     "weapon_skill": 300

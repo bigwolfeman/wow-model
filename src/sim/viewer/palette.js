@@ -21,6 +21,7 @@ const PALETTE = Object.freeze({
   buffBeam: "#F0E442",  // a buff cast on a friend
   cc: "#CC79A7",        // loss of control (key auras, the dashed stun ring)
   cd: "#F0B232",        // own major cooldowns, casting ring, cast bars
+  wand: "#A9B4C8",      // a running wand (auto-repeat Shoot): a striped cool-grey bar, the cast bar stays free
   pop: "#FFD24A",
   root: "#9FD3FF",
   good: "#56B4E9",

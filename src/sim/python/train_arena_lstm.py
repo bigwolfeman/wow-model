@@ -55,7 +55,7 @@ from duelgym import core, ruleset  # noqa: E402
 from duelgym.league import League, OpponentSlots  # noqa: E402
 from duelgym.sampling import StackedActors, categorical  # noqa: E402
 from trainkit import config as tc  # noqa: E402
-from trainkit.ckpt import Checkpoints, arch_kw, prune_replays  # noqa: E402
+from trainkit.ckpt import Checkpoints, arch_kw, compile_rules_of, prune_replays  # noqa: E402
 from trainkit.loop import PhaseClock, ReviewHook, StatSum, Updater, drive, gae  # noqa: E402
 from trainkit.tracking import Tracker  # noqa: E402
 
@@ -338,7 +338,7 @@ def load_policy(path, dev="cpu", stop_cast: bool | None = None):
     cfg = ck["config"]
     if cfg.get("arch") != ARCH:
         raise ValueError(f"{path}: not a train_arena_lstm checkpoint (arch {cfg.get('arch')})")
-    R, _, _ = ruleset.compile_ruleset(cfg.get("ruleset", "wotlk335"))
+    R, _, _ = compile_rules_of(cfg)   # its ruleset and its server-timing globals
     pol = make_policy_for(cfg["obs_names"], R, cfg["hidden"], dev, cfg["lstm_hidden"], cfg.get("lstm_skip", True),
                           stop_cast=False, **arch_kw(cfg, arena=True))
     pol.load_state_dict(ck["policy"])   # stop_cast is a buffer: saved with the weights
@@ -578,7 +578,8 @@ def run(cfg) -> dict:
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     dev = torch.device(cfg.device)
-    R, man, _ = ruleset.compile_ruleset(cfg.sim.ruleset)
+    globals_override = ruleset.check_trainer_globals(cfg.sim.get("globals_override"))   # server timing knobs
+    R, man, _ = ruleset.compile_ruleset(cfg.sim.ruleset, globals_override=globals_override)
     E = core.enums()
     run_dir = Path(cfg.run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -659,6 +660,7 @@ def run(cfg) -> dict:
     from omegaconf import OmegaConf
     config = ta.legacy_config(cfg, tm, ns)
     config.update(obs_dim=D, obs_names=names, n_classes=int(R.n_classes), mask_dim=core.MASK_DIM, ruleset=cfg.sim.ruleset,
+                  globals_override=globals_override,
                   cast_idx=cast_idx, sim=core.config_to_dict(sim.cfg), classes=[c["key"] for c in man.classes],
                   class_names=[c["class"] for c in man.classes], mode="arena", team_size=ts, n_targets=T_N,
                   comps_idx=[list(c) for c in pairs], teams_idx=[list(t) for t in teams],

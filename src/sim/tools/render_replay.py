@@ -4,6 +4,7 @@
   python tools/render_replay.py runs/r/review/replays/it00300.tar.xz                     # every replay in a packed step
   python tools/render_replay.py runs/r/review/replays/it00300.tar.xz --member it00300_priest-policy_vs_warrior-bot_s300_greedy.jsonl
   python tools/render_replay.py --scripted --a priest --b warrior --seed 3 -o /tmp/out   # record a scripted duel first
+  python tools/render_replay.py --scripted --ruleset vanilla1121 --episodes 2 -o ignored/review-samples/vanilla-v2
   python tools/render_replay.py --ckpt runs/r/ckpt_final.pt --a priest --b warrior --bot-b warrior -o /tmp/out
   python tools/render_replay.py --ckpt runs/r/ckpt_final.pt --eval-set -o /tmp/out       # the trainer's eval pairings
 
@@ -42,14 +43,15 @@ def collect(args) -> list[tuple[str, str]]:
 def record(args) -> list[tuple[str, str]]:
     from duelgym import recorder, ruleset
     ck = None
-    if args.ckpt:   # a checkpoint plays under its own rules and decision rate (trainkit.ckpt)
+    if args.ckpt:   # a checkpoint plays under its own rules, server globals and decision rate (trainkit.ckpt)
         import torch
-        from trainkit.ckpt import arch_kw, ruleset_of, sim_timing
+        from trainkit.ckpt import arch_kw, compile_rules_of, ruleset_of, sim_timing
         ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
         rules, tm = ruleset_of(ck["config"]), sim_timing(ck["config"])
-    else:
-        rules, tm = "wotlk335", {}
-    R, man, _ = ruleset.compile_ruleset(rules)
+        R, man, _ = compile_rules_of(ck["config"])
+    else:   # a scripted duel: the ruleset's own decision timing (vanilla1121: 20 Hz)
+        rules, tm = args.ruleset, ruleset.default_timing(args.ruleset)
+        R, man, _ = ruleset.compile_ruleset(rules)
     tmp = Path(tempfile.mkdtemp(prefix="render_replay_"))
     out = []
     if args.scripted:
@@ -58,7 +60,7 @@ def record(args) -> list[tuple[str, str]]:
         for ep in range(args.episodes):
             name = f"scripted_{args.a}-{bots[0]}_vs_{args.b}-{bots[1]}_s{args.seed + ep}"
             recorder.record_duel(R, man, (args.a, args.b), bots, seed=args.seed + ep, path=tmp / f"{name}.jsonl",
-                                 ruleset_name=rules)
+                                 ruleset_name=rules, **tm)
             out.append((name, (tmp / f"{name}.jsonl").read_text()))
         return out
     from train_selfplay import Policy, env_action, record_eval_set  # the duel trainer's network and eval pairings
@@ -112,6 +114,7 @@ def main() -> None:
     ap.add_argument("--member", default=None, help="one replay inside the archive")
     ap.add_argument("-o", "--out", default=None)
     ap.add_argument("--scripted", action="store_true", help="record a scripted-bot duel (--a, --b, --bot-a, --bot-b)")
+    ap.add_argument("--ruleset", default="wotlk335", help="--scripted: data/rules/<ruleset> (a checkpoint names its own)")
     ap.add_argument("--ckpt", default=None, help="record from a duel checkpoint (train_selfplay.py)")
     ap.add_argument("--eval-set", action="store_true", help="with --ckpt: the trainer's eval pairings")
     ap.add_argument("--a", default="priest")

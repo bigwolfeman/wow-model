@@ -96,6 +96,14 @@ static const int ID_BLOODRAGE[] = {2687};
 static const int ID_BLOOD_FURY[] = {20572};
 static const int ID_BERSERKER_STANCE[] = {2458};
 static const int ID_RECKLESSNESS[] = {1719};
+/* ABI 18: the rest of the vanilla Arms kit and its stances */
+static const int ID_BATTLE_STANCE[] = {2457};
+static const int ID_DEFENSIVE_STANCE[] = {71};
+static const int ID_DISARM_V[] = {676};
+static const int ID_THUNDER_CLAP_V[] = {6343, 8198, 8204, 8205, 11580, 11581};
+static const int ID_DEMO_SHOUT_V[] = {1160, 6190, 11554, 11555, 11556};
+static const int ID_RETALIATION_V[] = {20230};
+static const int ID_BATTLE_SHOUT_V[] = {6673, 5242, 6192, 11549, 11550, 11551, 25289};
 
 #define NIDS(a) (int)(sizeof(a) / sizeof((a)[0]))
 #define SP_OF(s, sp) ((s)->r.spells[sp])
@@ -245,69 +253,6 @@ static void warrior_bot(BotCtx& b, int32_t out[3]) {
     if (b.usable(ms)) { out[0] = ms + 1; return; }
     const AuraInst* rd = aura_of(b.s, en, ID_REND, NIDS(ID_REND), b.a);
     if (!rd && b.usable(rend)) { out[0] = rend + 1; return; }
-}
-
-/* ABI 17: the vanilla Arms Warrior against a caster (duel only). Charge at the start (out of combat), Intercept
- * when Charge is gone, the Insignia for a long stun. In melee: Mortal Strike first (Battle Stance is left only once
- * the rage is at the 25 that Tactical Mastery keeps, or for a Berserker Stance tool), Pummel a cast, Berserker Rage
- * just before the enemy's Psychic Scream is ready again, Execute, Hamstring upkeep, Bloodrage when low, Blood Fury and
- * Recklessness for burst, Intimidating Shout to stop a heal, Whirlwind and Heroic Strike with spare rage. Overpower
- * and Rend are left out: the bot does not dance back to Battle Stance. */
-static void vanilla_warrior_bot(BotCtx& b, int32_t out[3]) {
-    const DuelSim* s = b.s;
-    const Unit& me = b.e->u[b.a];
-    const int tgt = me.target;
-    const Unit& en = b.e->u[tgt];
-    const float d = unit_dist(me, en);
-    out[0] = 0;
-    out[1] = d > 3.5f ? MV_FWD : MV_NONE;
-    out[2] = FC_TARGET;
-    if (me.charging) { out[1] = MV_NONE; return; }
-#define WS(name) slot_of(s, me.cls, ID_##name, NIDS(ID_##name))
-    const int ch = WS(CHARGE), icp = WS(INTERCEPT), ms = WS(MS), ham = WS(HAMSTRING), howl = WS(PIERCING_HOWL);
-    const int hst = WS(HEROIC_STRIKE), ex = WS(EXECUTE), ww = WS(WHIRLWIND), pum = WS(PUMMEL), shout = WS(INTIMIDATING_SHOUT);
-    const int br = WS(BERSERKER_RAGE), blood = WS(BLOODRAGE), fury = WS(BLOOD_FURY), zerk = WS(BERSERKER_STANCE);
-    const int reck = WS(RECKLESSNESS), tr = WS(PVP_TRINKET);
-#undef WS
-    if (unit_loc(me)) {
-        if (max_root_remaining(s, me) > 2000 && b.usable(tr)) { out[0] = tr + 1; return; }
-        return;
-    }
-    if (return_to_flag(b.e, b.a, out)) return;
-    if ((int64_t)b.e->tick * s->cfg.tick_ms < s->cfg.countdown_ms) {   /* countdown: sit in charge range */
-        out[1] = d > 20.0f ? MV_FWD : (d < 14.0f ? MV_BACK : MV_NONE);
-        return;
-    }
-    if (b.usable(ch)) { out[0] = ch + 1; return; }
-    const bool zerk_on = me.stance == 2;
-    const bool melee = in_melee_range(b.c, b.a, tgt);
-    const bool caster_busy = en.cast_spell >= 0;
-    /* the enemy's Psychic Scream cooldown (bots see the full state) */
-    const int scream = slot_of(s, en.cls, ID_PSYCHIC_SCREAM, NIDS(ID_PSYCHIC_SCREAM));
-    const int scream_cd = scream >= 0 ? en.cd_ms[K_OF(s, en).slots[scream]] : 1 << 30;
-    const bool want_zerk = !zerk_on && (me.power <= 25.0f || (d >= 8.0f && !melee) || caster_busy ||
-                                       (scream_cd < 2000 && d < 10.0f));
-    if (want_zerk && b.usable(zerk)) { out[0] = zerk + 1; return; }
-    if (!melee) {
-        if (d >= 8.0f && b.usable(icp)) { out[0] = icp + 1; return; }
-        if (d < 10.0f && !(en.state & (US_SNARED | US_ROOTED)) && b.usable(howl)) { out[0] = howl + 1; return; }
-        if (scream_cd < 1500 && d < 10.0f && b.usable(br)) { out[0] = br + 1; return; }
-        if (me.power < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
-        return;
-    }
-    if (b.usable(ms)) { out[0] = ms + 1; return; }
-    if (caster_busy && b.usable(pum)) { out[0] = pum + 1; return; }
-    if (scream_cd < 1500 && b.usable(br)) { out[0] = br + 1; return; }
-    if (b.usable(ex)) { out[0] = ex + 1; return; }
-    if (caster_busy && en.hp < 0.6f * en.max_hp && b.usable(shout)) { out[0] = shout + 1; return; }
-    const AuraInst* hs = aura_of(s, en, ID_HAMSTRING, NIDS(ID_HAMSTRING), b.a);
-    if ((!hs || hs->remaining_ms < 2000) && !(en.state & US_ROOTED) && b.usable(ham)) { out[0] = ham + 1; return; }
-    if (me.power < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
-    if (b.usable(reck)) { out[0] = reck + 1; return; }
-    if (b.usable(fury)) { out[0] = fury + 1; return; }
-    const int ms_cd = ms >= 0 ? me.cd_ms[K_OF(s, me).slots[ms]] : 0;
-    if (me.power >= 30.0f + 25.0f && ms_cd > 1500 && b.usable(ww)) { out[0] = ww + 1; return; }   /* keep MS's 30 */
-    if (me.power >= 30.0f + 15.0f && ms_cd > 1500 && me.next_swing < 0 && b.usable(hst)) { out[0] = hst + 1; return; }
 }
 
 static void mage_bot(BotCtx& b, int32_t out[3]) {
@@ -1025,6 +970,157 @@ static void priest_bot(BotCtx& b, int32_t out[DUEL_N_ACT_ARENA]) {
         me.target = tgt;
         out[3] = target_slot_of(e, b.a, tgt);
     }
+}
+
+/* ABI 18: the vanilla Arms Warrior (duel only), against the Shadow Priest and in the mirror. Battle Stance for Charge,
+ * then Berserker Stance as the home stance (Pummel, Berserker Rage, Intercept, Recklessness, Whirlwind, +3 % crit), a
+ * dance to Battle Stance for Overpower after a dodge and back (Tactical Mastery keeps 25 rage: a swap with more rage
+ * is made only for a tool). Order: the Insignia on a long stun or a fear that damage has not broken; Charge; Pummel
+ * a heal or a shadow cast (its 4 s lock also stops Psychic Scream); Berserker Rage (or Recklessness) just before the
+ * enemy's Psychic Scream is ready; Intercept from range; Overpower; Execute; Recklessness and Blood Fury at the first
+ * melee contact; Mortal Strike; Hamstring upkeep; Whirlwind with the rage for it and Mortal Strike; Intimidating
+ * Shout on a cast that Pummel cannot reach; Bloodrage when short of rage; Heroic Strike with spare rage. In the
+ * mirror also Disarm (a dance to Defensive Stance) or Retaliation against the enemy's Recklessness, and Thunder Clap
+ * and Demoralizing Shout upkeep. Battle Shout is recast when it is gone. */
+static void vanilla_warrior_bot(BotCtx& b, int32_t out[3]) {
+    DuelSim* s = b.s;
+    Unit& me = b.e->u[b.a];
+    const int tgt = me.target;
+    const Unit& en = b.e->u[tgt];
+    const float d = unit_dist(me, en);
+    out[0] = 0;
+    out[1] = d > 3.5f ? MV_FWD : MV_NONE;
+    out[2] = FC_TARGET;
+    if (me.charging) { out[1] = MV_NONE; return; }
+#define WS(name) slot_of(s, me.cls, ID_##name, NIDS(ID_##name))
+    const int ch = WS(CHARGE), icp = WS(INTERCEPT), ms = WS(MS), ham = WS(HAMSTRING), howl = WS(PIERCING_HOWL);
+    const int op = WS(OVERPOWER), hst = WS(HEROIC_STRIKE), ex = WS(EXECUTE), pum = WS(PUMMEL);
+    const int shout = WS(INTIMIDATING_SHOUT), br = WS(BERSERKER_RAGE), blood = WS(BLOODRAGE), fury = WS(BLOOD_FURY);
+    const int reck = WS(RECKLESSNESS), tr = WS(PVP_TRINKET), bshout = WS(BATTLE_SHOUT_V);
+    const int st_bat = WS(BATTLE_STANCE), st_def = WS(DEFENSIVE_STANCE), st_zerk = WS(BERSERKER_STANCE);
+    const int disarm = WS(DISARM_V), tclap = WS(THUNDER_CLAP_V), demo = WS(DEMO_SHOUT_V), retal = WS(RETALIATION_V);
+    const int ww = WS(WHIRLWIND);
+#undef WS
+    if (unit_loc(me)) {   /* the Insignia on a long stun or on a fear that damage has not broken yet */
+        if ((max_root_remaining(s, me) > 2000 || ((me.state & US_FEARED) && cc_left(s, me) > 3000)) && b.usable(tr))
+            out[0] = tr + 1;
+        return;
+    }
+    if (return_to_flag(b.e, b.a, out)) return;
+    if ((int64_t)b.e->tick * s->cfg.tick_ms < s->cfg.countdown_ms) {   /* countdown: sit in charge range */
+        out[1] = d > 20.0f ? MV_FWD : (d < 14.0f ? MV_BACK : MV_NONE);
+        return;
+    }
+    if (b.usable(ch)) { out[0] = ch + 1; return; }
+    /* a slot's spell would pass every check if the warrior stood in `stance` (bots see the full state: the stance is
+     * swapped for the dry run and put back) */
+    auto usable_in = [&](int slot, int stance) {
+        if (slot < 0) return false;
+        const int keep = me.stance;
+        const float rage = me.power;
+        me.stance = stance;
+        if (me.power > K_OF(s, me).stance_rage_keep && keep != stance) me.power = K_OF(s, me).stance_rage_keep;
+        const bool ok = b.usable(slot);
+        me.stance = keep;
+        me.power = rage;
+        return ok;
+    };
+    auto cd_of = [&](const Unit& u, int slot) { return slot >= 0 ? u.cd_ms[K_OF(s, u).slots[slot]] : 1 << 30; };
+    const bool melee = in_melee_range(b.c, b.a, tgt);
+    const bool caster = K_OF(s, en).power_type == POWER_MANA;
+    const float rage = me.power;
+    const float keep = K_OF(s, me).stance_rage_keep;
+    /* the enemy's cast: a heal or a shadow spell that Pummel can stop (PreventionType silence) */
+    const bool kickable = en.cast_spell >= 0 && (SP_OF(s, en.cast_spell).flags2 & SF2_PREV_SILENCE) &&
+                          !(en.state & (US_STUNNED | US_FEARED | US_CONFUSED));
+    const int scream = slot_of(s, en.cls, ID_PSYCHIC_SCREAM, NIDS(ID_PSYCHIC_SCREAM));
+    const int scream_cd = cd_of(en, scream);
+    const bool fear_immune = aura_of(s, me, ID_BERSERKER_RAGE, NIDS(ID_BERSERKER_RAGE), b.a) ||
+                             aura_of(s, me, ID_RECKLESSNESS, NIDS(ID_RECKLESSNESS), b.a);
+    const bool scream_soon = scream >= 0 && scream_cd < 1500 && d < 12.0f && !fear_immune &&
+                             !(en.lock_ms[SCHOOL_SHADOW] > 1500);
+    const bool en_burst = aura_of(s, en, ID_RECKLESSNESS, NIDS(ID_RECKLESSNESS), -1) != nullptr;
+    const AuraInst* window = nullptr;   /* the 4 s window after a dodge (not the talent's passive, same spell id) */
+    for (int i = 0; i < me.n_auras && !window; ++i)
+        if (me.auras[i].def >= 0 && me.auras[i].remaining_ms > 0 &&
+            id_in(s->r.auras[me.auras[i].def].wow_id, ID_OVERPOWER, NIDS(ID_OVERPOWER)))
+            window = &me.auras[i];
+    const int ms_cd = cd_of(me, ms);
+    /* burst at the first melee contact: Recklessness (and Blood Fury with it) as soon as he is in reach. Holding it
+     * for a moment without Power Word: Shield with Mortal Strike ready dropped the win rate against the Shadow Priest
+     * bot from 0.056 to 0.0005 (2 x 1024 duels, Berserker Stance default): the shield is back before such a moment
+     * comes, and the crits are the warrior's rage. Berserker Stance as the default (over Battle Stance and its 10 %
+     * less damage taken): 0.056 vs 0.031. */
+    const bool burst_ok = melee;
+
+    /* ---- the stance this decision wants (2 = Berserker, 0 = Battle, 1 = Defensive) ---- */
+    int want = -1;
+    if (melee && kickable && usable_in(pum, 2)) want = 2;
+    else if (scream_soon && usable_in(br, 2)) want = 2;
+    else if (!melee && d >= 8.0f && usable_in(icp, 2)) want = 2;
+    else if (burst_ok && usable_in(reck, 2)) want = 2;
+    else if (!caster && melee && en_burst && !(en.state & US_DISARMED) && usable_in(disarm, 1)) want = 1;
+    else if (melee && window && window->remaining_ms > 400 && usable_in(op, 0)) want = 0;
+    else if (!caster && melee && rage <= keep + 2.0f && ms_cd > 2500 &&
+             !aura_of(s, en, ID_THUNDER_CLAP_V, NIDS(ID_THUNDER_CLAP_V), b.a) && usable_in(tclap, 0))
+        want = 0;   /* the mirror: a free swap to Battle Stance for Thunder Clap's -10 % swing speed */
+    else if (rage <= keep + 2.0f) want = 2;   /* free swaps back to Berserker Stance */
+    if (want >= 0 && want != me.stance) {
+        const int sw = want == 2 ? st_zerk : want == 1 ? st_def : st_bat;
+        if (b.usable(sw)) { out[0] = sw + 1; return; }
+    }
+
+    if (!melee) {
+        if (d >= 8.0f && b.usable(icp)) { out[0] = icp + 1; return; }
+        if (scream_soon && b.usable(br)) { out[0] = br + 1; return; }
+        if (d < 10.0f && !(en.state & (US_SNARED | US_ROOTED)) && b.usable(howl)) { out[0] = howl + 1; return; }
+        if (rage < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
+        if (!aura_of(s, me, ID_BATTLE_SHOUT_V, NIDS(ID_BATTLE_SHOUT_V), b.a) && d > 12.0f && b.usable(bshout)) {
+            out[0] = bshout + 1;
+            return;
+        }
+        return;
+    }
+    if (kickable && b.usable(pum)) { out[0] = pum + 1; return; }
+    if (scream_soon) {
+        if (b.usable(br)) { out[0] = br + 1; return; }
+        if (cd_of(me, br) > 1500 && caster && b.usable(reck)) { out[0] = reck + 1; return; }   /* fear immune too */
+    }
+    if (!caster && en_burst) {   /* the mirror: answer his Recklessness */
+        if (b.usable(disarm)) { out[0] = disarm + 1; return; }
+        if (!(en.state & US_DISARMED) && cd_of(me, disarm) > 1500 && b.usable(retal)) { out[0] = retal + 1; return; }
+    }
+    if (b.usable(op)) { out[0] = op + 1; return; }
+    if (b.usable(ex)) { out[0] = ex + 1; return; }
+    if (burst_ok && b.usable(reck)) { out[0] = reck + 1; return; }
+    if (burst_ok && (aura_of(s, me, ID_RECKLESSNESS, NIDS(ID_RECKLESSNESS), b.a) || cd_of(me, reck) > 30000) &&
+        b.usable(fury)) {
+        out[0] = fury + 1;
+        return;
+    }
+    if (b.usable(ms)) { out[0] = ms + 1; return; }
+    const AuraInst* hs = aura_of(s, en, ID_HAMSTRING, NIDS(ID_HAMSTRING), b.a);
+    if ((!hs || hs->remaining_ms < 2000) && !(en.state & US_ROOTED) && b.usable(ham)) { out[0] = ham + 1; return; }
+    if (rage >= 30.0f + 25.0f && ms_cd > 1500 && b.usable(ww)) { out[0] = ww + 1; return; }   /* keep MS's 30 */
+    if (kickable && cd_of(me, pum) > 1500 && hp_of(en) < 0.6f && b.usable(shout)) { out[0] = shout + 1; return; }
+    if (rage < 20.0f && b.usable(blood)) { out[0] = blood + 1; return; }
+    if (!caster) {   /* the mirror: his attack power and swing speed */
+        if (!aura_of(s, en, ID_DEMO_SHOUT_V, NIDS(ID_DEMO_SHOUT_V), b.a) && rage >= 10.0f + 30.0f * (ms_cd < 2500) &&
+            b.usable(demo)) {
+            out[0] = demo + 1;
+            return;
+        }
+        if (!aura_of(s, en, ID_THUNDER_CLAP_V, NIDS(ID_THUNDER_CLAP_V), b.a) && (ms_cd > 2500 || rage >= 50.0f) &&
+            b.usable(tclap)) {
+            out[0] = tclap + 1;
+            return;
+        }
+    }
+    if (!aura_of(s, me, ID_BATTLE_SHOUT_V, NIDS(ID_BATTLE_SHOUT_V), b.a) && ms_cd > 1500 && b.usable(bshout)) {
+        out[0] = bshout + 1;
+        return;
+    }
+    if (rage >= 30.0f + 15.0f && ms_cd > 1500 && me.next_swing < 0 && b.usable(hst)) { out[0] = hst + 1; return; }
 }
 
 /* ABI 17: the vanilla Shadow Priest (duel only). It starts in Shadowform with Inner Fire and Touch of Weakness up

@@ -80,6 +80,25 @@ def test_a_tiny_default_run_at_20hz_async(tmp_path, trainer):
     assert sim_timing(ck["config"]) == {"tick_ms": 50, "frame_skip": 1, "max_ticks": 200}
 
 
+def test_globals_override_reaches_the_rules_and_the_checkpoint(tmp_path):
+    """sim.globals_override (ruleset.TRAINER_GLOBALS) compiles into the run's rules and is stored in the checkpoint,
+    so every tool that replays it plays the same server; an unknown key fails before any training"""
+    import train_selfplay as ts
+    from trainkit.ckpt import compile_rules_of
+    with pytest.raises(KeyError, match="armor_cap_pct"):
+        ts.main([f"paths.runs_root={tmp_path}", "wandb.mode=disabled", "review.enabled=false", "device=cpu",
+                 "+sim.globals_override.armor_cap_pct=50"])
+    ov = [f"paths.runs_root={tmp_path}", "wandb.mode=disabled", "review.enabled=false", "device=cpu", "amp=none",
+          "threads=2", "run=g", "envs=8", "ppo.rollout=8", "ppo.minibatches=2", "ppo.epochs=1", "model.hidden=32",
+          "eval.envs=8", "record.every=0", "max_iters=1", "engine.max_s=10", "sim.ruleset=vanilla1121",
+          "+sim.globals_override.session_latency_ms=100"]
+    ts.main(ov)
+    ck = torch.load(tmp_path / "g" / "ckpt_latest.pt", weights_only=False)
+    assert ck["config"]["globals_override"] == {"session_latency_ms": 100} and ck["config"]["ruleset"] == "vanilla1121"
+    R, _, _ = compile_rules_of(ck["config"])
+    assert R.g.session_latency_ms == 100 and R.g.input_delay_ms == 30
+
+
 def test_milestone_thinning_keeps_the_ends_and_spreads_the_rest():
     its = list(range(250, 250 * 41, 250))               # 40 milestones, keep 20
     drop = thin(its, 20)

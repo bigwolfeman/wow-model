@@ -190,7 +190,8 @@ def _palette() -> dict:
 
 # pairs a viewer frame shows side by side, so they must stay apart for a red-green colour-blind reader
 PAIRS = [("teamA", "teamB"), ("buff", "debuff"), ("hp", "hpLow"), ("hp", "rage"), ("hp", "mana"), ("heal", "damage"),
-         ("cc", "cd"), ("cc", "root"), ("friend", "teamA"), ("friend", "teamB"), ("good", "bad"), ("heal", "teamA")]
+         ("cc", "cd"), ("cc", "root"), ("friend", "teamA"), ("friend", "teamB"), ("good", "bad"), ("heal", "teamA"),
+         ("wand", "cd")]
 # CIE76 Delta E. 2.3 is one just-noticeable difference; the old buff/debuff green/red pair measured 14 under a
 # simulated deuteranopia and the old heal/damage pair 6. A pair has to clear 25 (about 10 JNDs) for both blindnesses.
 MIN_DE = 25.0

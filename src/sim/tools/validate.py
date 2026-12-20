@@ -162,7 +162,6 @@ def check_warrior_procs(R, man):
     ham = sc.slot(0, "hamstring")
     evs = sc.run(200000, act0=(ham, 0, 1), act1=(0, 0, 1))
     sc.close()
-    sp = man.spell_index("hamstring")
     landed = sum(1 for e in evs if e.type == E["EV_AURA_APPLY"] or e.type == E["EV_AURA_REFRESH"]
                  if e.aura == man.aura_index("hamstring_snare"))
     roots = sum(1 for e in evs if e.type == E["EV_PROC"] and e.aura == man.aura_index("improved_hamstring_root"))
@@ -229,7 +228,7 @@ def check_determinism(R, man):
 
 
 # ---- vanilla 1.12.1 (ABI 17) ----------------------------------------------------------------------------------------
-VANILLA_CFG = {"tick_ms": 50, "frame_skip": 1}
+VANILLA_CFG = ruleset.default_timing("vanilla1121")   # 50 ms ticks, a decision each tick
 
 
 def _chance_u(p):
@@ -271,8 +270,9 @@ def _mb_expected(R, man):
 
 
 def check_vanilla_mind_blast(R, man):
-    """MagicSpellHitResult (Unit.cpp:2911-2937): miss 4 - 1 hit - 6 Shadow Focus -> the 1 % floor; one die with the
-    full resists (none: 0 resistance). Procs off (Shadow Weaving would stack +15 % shadow taken)."""
+    """MagicSpellHitResult (Unit.cpp:2911-2937): miss 4 - 1 hit = 3 % (Shadow Focus's class mask 0x68B8000 leaves Mind
+    Blast 0x2000 out: hit_bonus 0), floor 1 %; one die with the full resists (none: 0 resistance). Procs off (Shadow
+    Weaving would stack +15 % shadow taken)."""
     E = core.enums()
     sc = Scenario(R, man, "priest", "warrior", dist=25.0, debug=E["DBG_FORCE_NOPROC"], **VANILLA_CFG)
     mb = sc.slot(0, "mind_blast")
@@ -281,8 +281,11 @@ def check_vanilla_mind_blast(R, man):
     sp = man.spell_index("mind_blast")
     dmg = [e for e in evs if e.type == E["EV_DAMAGE"] and e.src == 0 and e.spell == sp]
     n = len(dmg)
-    record("vanilla mind blast resist rate (1 % floor)", sum(e.outcome == E["OUT_RESIST"] for e in dmg) / n, 0.01,
-           binom_tol(0.01, n), note=f"n={n}")
+    kp, spd = R.classes[man.class_index("priest")], R.spells[sp]
+    miss = max(R.g.spell_miss_min, R.g.spell_miss_base - kp.spell_hit - kp.spell_hit_school[5] - spd.hit_bonus)
+    pm = _chance_u(miss) / 10000
+    record("vanilla mind blast resist rate (4 % - 1 % hit, no Shadow Focus)",
+           sum(e.outcome == E["OUT_RESIST"] for e in dmg) / n, pm, binom_tol(pm, n), note=f"n={n}")
     hits = np.array([e.amount for e in dmg if e.outcome == E["OUT_HIT"]], float)
     mean, lo, hi = _mb_expected(R, man)
     record("vanilla mind blast mean non-crit", hits.mean(), mean, 3 * (hi - lo) / math.sqrt(12 * len(hits)) + 0.5,
@@ -315,11 +318,13 @@ def check_vanilla_mortal_strike(R, man):
     evs = sc.run(400000, act0=(ms, 0, 1), act1=(0, 0, 1), every=1)
     sc.close()
     sp = man.spell_index("mortal_strike")
-    t_if = 120.0 / 0.05   # Inner Fire's 20 charges are gone well before 120 s of white hits and strikes
+    # Inner Fire's 20 charges are gone well before 120 s of white hits and strikes; the pre-duel Battle Shout
+    # (battle_shout_buff, 3 min) runs out at 180 s and this warrior never recasts it: the sheet attack power after that
+    t_if = max(120.0, R.auras[man.aura_index("battle_shout_buff")].duration_ms / 1000.0) / 0.05
     dmg = [e for e in evs if e.type == E["EV_DAMAGE"] and e.src == 0 and e.spell == sp and e.tick > t_if]
     hits = np.array([e.amount for e in dmg if e.outcome == E["OUT_HIT"]], float)
     mean, lo, hi = _ms_expected(R, man)
-    record("vanilla mortal strike mean non-crit (no Inner Fire)", hits.mean(), mean,
+    record("vanilla mortal strike mean non-crit (no Inner Fire, no Battle Shout)", hits.mean(), mean,
            3 * (hi - lo) / math.sqrt(12 * len(hits)) + 0.5,
            note=f"n={len(hits)}, range {int(hits.min())}-{int(hits.max())} (want {lo}-{hi})")
 

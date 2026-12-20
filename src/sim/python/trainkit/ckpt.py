@@ -35,6 +35,27 @@ def ruleset_of_file(path) -> str:
     return ruleset_of(torch.load(path, map_location="cpu", weights_only=False)["config"])
 
 
+def globals_override_of(config: dict) -> dict:
+    """The server-timing globals a checkpoint was trained with (sim.globals_override, stored as
+    config["globals_override"]; ruleset.TRAINER_GLOBALS). Older checkpoints: {} (the ruleset's own values)."""
+    go = config.get("globals_override")
+    if go is None:
+        go = ((config.get("hydra") or {}).get("sim") or {}).get("globals_override")
+    return dict(go or {})
+
+
+def compile_rules_of(config: dict):
+    """(core.Ruleset, Manifest, report) of the rules a checkpoint was trained on: its ruleset and its globals override.
+    Every tool that plays or records a checkpoint compiles through this, and plays at sim_timing(config)."""
+    from duelgym import ruleset
+    return ruleset.compile_ruleset(ruleset_of(config), globals_override=globals_override_of(config))
+
+
+def compile_rules_of_file(path):
+    """compile_rules_of for a checkpoint file."""
+    return compile_rules_of(torch.load(path, map_location="cpu", weights_only=False)["config"])
+
+
 def arch_kw(config: dict, arena: bool = False) -> dict:
     """The shape-defining model settings of a Hydra-trained checkpoint (ck["config"]["hydra"]["model"]) as
     Policy / make_policy_for keyword arguments; {} for older checkpoints (upstream's architecture)."""

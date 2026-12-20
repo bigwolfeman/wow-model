@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-ABI_VERSION = 17   # ABI 17: the vanilla 1.12.1 rules (rule switches, weapon skill, resistances; src/duelcore.h)
+ABI_VERSION = 18   # ABI 18: POWER_BURN (Mana Burn), the wand state in the unit snapshot (src/duelcore.h)
 REPO = Path(__file__).resolve().parents[2]
 
 MAX_SPELLS, MAX_AURAS, MAX_PROCS, MAX_CLASSES = 192, 256, 96, 8
@@ -51,7 +51,8 @@ class SpellDef(C.Structure):
                 ("tgt_aura", C.c_int32), ("tgt_aura_own", C.c_int32), ("tgt_aura_crit", C.c_float),
                 ("tgt_aura_dmg_pct", C.c_float),
                 ("max_targets", C.c_int32),   # ABI 11: MaxAffectedTargets of its area effects (0 = no cap)
-                ("stance_not_mask", C.c_int32)]   # ABI 17: stances it cannot be cast in (Shadowform)
+                ("stance_not_mask", C.c_int32),   # ABI 17: stances it cannot be cast in (Shadowform)
+                ("hit_bonus", C.c_float)]   # ABI 18: SPELLMOD_RESIST_MISS_CHANCE on this spell (Shadow Focus)
 
 
 class AuraEffectDef(C.Structure):
@@ -193,7 +194,8 @@ class UnitSnap(C.Structure):
                 ("vx", C.c_float), ("vy", C.c_float), ("combo", C.c_int32), ("stance", C.c_int32),
                 ("oh_swing_ms", C.c_int32), ("next_swing", C.c_int32), ("lock_ms", C.c_int32 * N_SCHOOLS),
                 ("visible", C.c_int32), ("team", C.c_int32), ("target", C.c_int32),
-                ("victim", C.c_int32), ("frame", C.c_int32), ("tslot", C.c_int32 * N_TARGETS)]
+                ("victim", C.c_int32), ("frame", C.c_int32), ("tslot", C.c_int32 * N_TARGETS),
+                ("wand_spell", C.c_int32), ("wand_target", C.c_int32), ("wand_ms", C.c_int32)]   # ABI 18
 
 
 class ProjSnap(C.Structure):

@@ -48,7 +48,7 @@
 extern "C" {
 #endif
 
-#define DUEL_ABI_VERSION 17
+#define DUEL_ABI_VERSION 18
 
 /* ---- capacities (part of the ABI) -------------------------------------- */
 #define DUEL_MAX_SPELLS      192
@@ -108,6 +108,11 @@ extern "C" {
    * and per foe, then the IMMUNE_SHIELD removal of 39897 with the dispel roll). EFF_BACKLASH: an aura on the caster  \
    * carrying the spell's non-crit hit damage (Shadow Word: Death 32409) */                                           \
   X(EFF_STEAL, 22) X(EFF_CLOAK, 23) X(EFF_MASS_DISPEL, 24) X(EFF_BACKLASH, 25)                                     \
+  /* ABI 18: Mana Burn (CMaNGOS classic Spell::EffectPowerBurn, SpellEffects.cpp:1807-1832): burns min(the target's  \
+   * power of type misc, base_min..base_max) and deals int(burned x value) damage of the spell's school with the      \
+   * caster's and the target's % modifiers and no crit (CalculateSpellEffectDamage, Spell.cpp:6349-6378). A target  \
+   * of another power type: FAIL_BAD_TARGET (Spell::CheckCast, Spell.cpp:5534-5541) */                             \
+  X(EFF_POWER_BURN, 26)                                                                                           \
   /* effect targets (TGT_FRIEND, ABI 9: the explicit target when it is the     \
    * caster or an ally; skipped on an enemy. TGT_ENEMY effects are skipped on  \
    * a friendly target. ABI 11: TGT_ENEMY_AOE_OTHER, an area effect that skips \
@@ -395,6 +400,9 @@ typedef struct {
     /* ---- ABI 17 ---- */
     int32_t stance_not_mask;  /* stances (bits of DuelUnit stance) it cannot be cast in: Spell.dbc StancesNot / ATTR_NOT_SHAPESHIFT
                                  (Shadowform blocks Renew, Flash Heal ...: SpellMgr.cpp:389-432 GetErrorAtShapeshiftedCast) */
+    /* ---- ABI 18 ---- */
+    float   hit_bonus;        /* % less chance to miss for this spell (SPELLMOD_RESIST_MISS_CHANCE, Unit::GetHitChance,
+                                 Unit.cpp:3716-3738: a talent's class mask, e.g. Shadow Focus); the vanilla roll only */
 } DuelSpellDef;
 
 typedef struct {
@@ -734,6 +742,10 @@ typedef struct {
     int32_t victim;           /* what its auto attack and pets attack: the last enemy it targeted */
     int32_t frame;            /* arena: its place in the team's gate formation (orders units of one class) */
     int32_t tslot[DUEL_N_TARGETS];   /* arena: the env slot in each of its target slots, -1 = none */
+    /* ---- ABI 18 ---- */
+    int32_t wand_spell;       /* the running auto-repeat spell (wand Shoot), -1 none */
+    int32_t wand_target;      /* its target (env slot), -1 none */
+    int32_t wand_ms;          /* until its next shot may fire (the ranged attack timer) */
 } DuelUnitSnap;
 
 typedef struct {

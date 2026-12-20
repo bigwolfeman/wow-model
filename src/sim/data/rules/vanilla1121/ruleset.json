@@ -1,6 +1,7 @@
 {
   "name": "vanilla1121",
   "description": "Vanilla 1.12.1 combat rules (CMaNGOS Classic, celguar/mangos-classic ike3-bots 3e0e725 = the SPP Classics core), level 60, Rank 10 PvP loadouts: Undead Shadow Priest 18/0/33 vs Orc Arms Warrior 31/20/0. Spec: docs/research/vanilla1121-shadow-arms-spec.md",
+  "timing": {"tick_ms": 50, "frame_skip": 1, "_doc": "20 Hz: a decision every 50 ms world loop of the stock server (WORLD_SLEEP_CONST, src/mangosd/WorldRunnable.cpp:32). The default of every tool that runs this ruleset (ruleset.default_timing)."},
   "globals": "globals.json",
   "common": "common.json",
   "classes": [

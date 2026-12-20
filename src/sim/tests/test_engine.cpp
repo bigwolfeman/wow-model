@@ -2343,6 +2343,74 @@ extern void test_partial_resist_row_impl(uint32_t index, uint32_t out[5]);
 extern float test_partial_resist_impl(Ctx& c, int ti, int school, float dmg);
 extern float test_eff_resist_pct_impl(const Ctx& c, int ti, int school);
 extern void test_deal_school_impl(Ctx& c, int src, int dst, float dmg, int school);
+extern int test_roll_spell_hit_impl(Ctx& c, int ui, int ti, int spell);
+
+/* ---- ABI 18: the vanilla abilities added after the first port (Mana Burn, Shadow Focus's class mask) -------------- */
+static void test_vanilla_rules_abi18() {
+    {   /* Spell::EffectPowerBurn (Spells/SpellEffects.cpp:1807-1832): new_damage = min(GetPower, damage), the target
+         * loses it, the caster deals int32(new_damage x EffectMultipleValue) through CalculateSpellEffectDamage. The
+         * fixture bolt (frost, no modifiers) becomes a 1000-point burn at x 0.5 against a mana target. */
+        T t(20.0f, DBG_FORCE_HIT | DBG_FORCE_NOCRIT);
+        DuelSpellDef& b = t.s->r.spells[S_BOLT];
+        b.n_effects = 1;
+        b.effects[0] = eff(EFF_POWER_BURN, TGT_ENEMY, 1000, 1000, 0.0f, 0.5f, -1);
+        b.effects[0].misc = POWER_MANA;
+        b.cost = 0;
+        t.s->r.classes[1].power_type = POWER_MANA;
+        t.s->r.classes[1].max_power = 10000.0f;
+        t.u(1).max_power = 10000.0f;
+        const float have[3] = {5000.0f, 100.0f, 0.0f};
+        const int burn[3] = {1000, 100, 0}, dmg[3] = {500, 50, -1};
+        for (int k = 0; k < 3; ++k) {
+            t.u(1).power = have[k];
+            t.u(0).gcd_ms = 0;
+            CHECK(t.cast(0, S_BOLT) == FAIL_NONE, "burn cast %d", k);
+            t.events();
+            t.tick(41);
+            int got_burn = 0, got_dmg = -1;
+            for (auto& ev : t.events()) {
+                if (ev.type == EV_ENERGIZE && ev.src == 0 && ev.dst == 1) got_burn = -ev.amount;
+                if (ev.type == EV_DAMAGE && ev.src == 0) got_dmg = ev.amount;
+            }
+            CHECK(got_burn == burn[k] && got_dmg == dmg[k], "%.0f mana: burned %d dealt %d (want %d / %d)", have[k],
+                  got_burn, got_dmg, burn[k], dmg[k]);
+            CHECK(NEAR(t.u(1).power, have[k] - burn[k], 1e-3), "%.0f mana left %.0f", have[k], t.u(1).power);
+        }
+        /* a target of another power type: SPELL_FAILED_BAD_TARGETS (Spell::CheckCast, Spells/Spell.cpp:5534-5541) */
+        t.s->r.classes[1].power_type = POWER_RAGE;
+        t.u(0).gcd_ms = 0;
+        CHECK(t.cast(0, S_BOLT) == FAIL_BAD_TARGET, "burn vs rage: bad target");
+        CHECK(try_cast(t.c, 0, S_BOLT, true) == FAIL_BAD_TARGET, "the dry run (the action mask) says so too");
+    }
+    {   /* a stun ends the wand when it lands (Unit::SetStunned -> CastStop, Entities/Unit.cpp:1479-1484, 10134-10143),
+         * even when it is gone again before the unit's next wand update */
+        T t(20.0f);
+        t.s->r.spells[S_INSTANT].flags2 |= SF2_AUTO_REPEAT;
+        CHECK(t.cast(0, S_INSTANT) == FAIL_NONE && t.u(0).wand_spell == S_INSTANT, "the wand runs");
+        int k = aura_apply(t.c, 1, 0, A_STUN, S_CHARGE, 0.0f, false);
+        CHECK(k >= 0 && t.u(0).wand_spell == -1, "the stun stops the wand at once");
+        aura_remove_at(t.c, 0, k, false);
+        t.tick(1);
+        CHECK(t.u(0).wand_spell == -1, "and it stays stopped after the stun is gone");
+    }
+    {   /* Shadow Focus (15328): a SPELLMOD_RESIST_MISS_CHANCE spell mod on a class mask, so a per-spell hit_bonus.
+         * Unit::MagicSpellHitResult at level 60 vs 60: miss 4 % (spell_miss_base) - hit, floor 1 %: 4 - 3 = 1 %
+         * with a bonus of 3, the floor with 6, 4 % with none. 3 sigma over 200000 rolls: 0.04 -> 263, 0.01 -> 134. */
+        T t(20.0f);
+        DuelGlobals& g = t.s->r.g;
+        g.rule_flags = RF_SPELL_RESIST; g.resist_skill = 300.0f; g.resist_cap_pct = 75.0f; g.spell_miss_min = 1.0f;
+        t.s->r.classes[1].resist[SCHOOL_FROST] = 0.0f;
+        t.s->r.classes[0].spell_hit = 0.0f;
+        const float bonus[3] = {0.0f, 3.0f, 6.0f};
+        const int want[3] = {8000, 2000, 2000}, tol[3] = {263, 134, 134};
+        for (int k = 0; k < 3; ++k) {
+            t.s->r.spells[S_INSTANT].hit_bonus = bonus[k];
+            int miss = 0;
+            for (int i = 0; i < 200000; ++i) miss += test_roll_spell_hit_impl(t.c, 0, 1, S_INSTANT) != OUT_HIT;
+            CHECK(abs(miss - want[k]) < tol[k], "hit_bonus %.0f: %d misses / 200000 (want %d)", bonus[k], miss, want[k]);
+        }
+    }
+}
 
 static void test_vanilla_rules_abi17() {
     {   /* Player::RewardRage (Entities/Player.cpp:2458-2479), level 60: c = 0.0091107836 * 60^2 + 3.225598133 * 60 +
@@ -2549,6 +2617,7 @@ int main() {
     test_dr_immune_removes_existing();
     test_rage_refund_quantized();
     test_vanilla_rules_abi17();
+    test_vanilla_rules_abi18();
     test_ooc_rage_decay_ticks();
     test_rooted_move_keeps_cast();
     test_cc_taken_from_triggered();

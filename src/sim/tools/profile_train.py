@@ -99,7 +99,7 @@ def build(args, n_envs, threads, dev):
         if ck["config"].get("obs_dim") == D and ck["config"].get("hidden", args.hidden) == args.hidden:
             pol.load_state_dict(ck["policy"])
         else:
-            print(f"   (--ckpt skipped: obs_dim/hidden differ from this build)", flush=True)
+            print("   (--ckpt skipped: obs_dim/hidden differ from this build)", flush=True)
     k = max(1, args.opp_slots)
     opps = [make() for _ in range(k)]
     for o in opps:

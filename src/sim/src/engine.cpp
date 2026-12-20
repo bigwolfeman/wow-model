@@ -1188,7 +1188,7 @@ DUEL_API int32_t duel_describe_enums(char* buf, int32_t len) {
     F(SpellDef, cd_groups) F(SpellDef, cd_category) F(SpellDef, cd_category_ms) F(SpellDef, flags2) F(SpellDef, excl_aura) F(SpellDef, school_mask) \
     F(SpellDef, excl_target_aura) F(SpellDef, range_enemy) F(SpellDef, pushback_red_pct) F(SpellDef, tgt_aura)     \
     F(SpellDef, tgt_aura_own) F(SpellDef, tgt_aura_crit) F(SpellDef, tgt_aura_dmg_pct) F(SpellDef, max_targets)     \
-    F(SpellDef, stance_not_mask)                                                                \
+    F(SpellDef, stance_not_mask) F(SpellDef, hit_bonus)                                                                \
     F(AuraEffectDef, type) F(AuraEffectDef, value) F(AuraEffectDef, misc) F(AuraEffectDef, coef) \
     F(AuraDef, wow_id) F(AuraDef, duration_ms) F(AuraDef, period_ms) F(AuraDef, max_stacks)      \
     F(AuraDef, charges) F(AuraDef, dr_group) F(AuraDef, mechanic) F(AuraDef, flags)              \
@@ -1265,7 +1265,8 @@ DUEL_API int32_t duel_describe_enums(char* buf, int32_t len) {
     F(UnitSnap, dr_level) F(UnitSnap, dr_reset_ms) F(UnitSnap, dmg_done) F(UnitSnap, dmg_taken)  \
     F(UnitSnap, vx) F(UnitSnap, vy) F(UnitSnap, combo) F(UnitSnap, stance)                      \
     F(UnitSnap, oh_swing_ms) F(UnitSnap, next_swing) F(UnitSnap, lock_ms) F(UnitSnap, visible)   \
-    F(UnitSnap, team) F(UnitSnap, target) F(UnitSnap, victim) F(UnitSnap, frame) F(UnitSnap, tslot) \
+    F(UnitSnap, team) F(UnitSnap, target) F(UnitSnap, victim) F(UnitSnap, frame) F(UnitSnap, tslot)                \
+    F(UnitSnap, wand_spell) F(UnitSnap, wand_target) F(UnitSnap, wand_ms) \
     F(OrbSnap, x) F(OrbSnap, y) F(OrbSnap, active) F(OrbSnap, timer_ms)                         \
     F(ProjSnap, spell) F(ProjSnap, src) F(ProjSnap, dst) F(ProjSnap, land_ms) F(ProjSnap, total_ms) \
     F(Snapshot, tick) F(Snapshot, done) F(Snapshot, winner) F(Snapshot, end_reason) F(Snapshot, u) \
@@ -1637,6 +1638,9 @@ DUEL_API void duel_env_snapshot(const DuelSim* s, int32_t env, DuelSnapshot* out
         o.victim = u.victim;
         o.frame = u.frame;
         for (int t = 0; t < DUEL_N_TARGETS; ++t) o.tslot[t] = u.tslot[t];
+        o.wand_spell = u.wand_spell;
+        o.wand_target = u.wand_spell >= 0 ? u.wand_target : -1;
+        o.wand_ms = u.wand_ms;
     }
     out->dampening = damp_pct(s, e);
     out->n_pillars = e->n_pillars;

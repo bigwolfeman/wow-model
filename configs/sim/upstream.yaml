@@ -4,3 +4,8 @@
 tick_ms: 50
 frame_skip: 2
 ruleset: wotlk335       # data/rules/<ruleset>: passed to duelgym.ruleset.compile_ruleset
+# Server and bot timing globals for this run (duelgym.ruleset.TRAINER_GLOBALS: session_latency_ms, input_delay_ms,
+# server_tick_ms, map_update_ms, bot_period_ms, bot_reaction_ms, obs_hp_norm); {} keeps the ruleset's globals.json.
+# An unknown key raises. Stored in the checkpoint config, so tools replay a run under the same timing.
+#   python src/sim/python/train_selfplay.py sim.ruleset=vanilla1121 +sim.globals_override.session_latency_ms=100
+globals_override: {}

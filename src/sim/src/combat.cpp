@@ -438,7 +438,8 @@ static int roll_spell_hit_vanilla(Ctx& c, int ui, int ti, int spell) {
         chance = G(c).melee_miss_base + kt.melee_hit_taken_red + (kt.defense_skill - ku.weapon_skill) * G(c).skill_factor
                  - ku.melee_hit;
     else
-        chance = G(c).spell_miss_base - ku.spell_hit - ku.spell_hit_school[school] - t.spell_hit_taken[school];
+        chance = G(c).spell_miss_base - ku.spell_hit - ku.spell_hit_school[school] - sd.hit_bonus -
+                 t.spell_hit_taken[school];   /* ABI 18: hit_bonus, a talent's class mask (Shadow Focus) */
     if (chance < G(c).spell_miss_min) chance = G(c).spell_miss_min;
     if (chance > 100.0f) chance = 100.0f;
     const float pct = eff_resist_pct(c, ti, school);
@@ -605,7 +606,10 @@ static float crit_chance(const Ctx& c, int ui, int ti, int spell, bool frozen) {
     const DuelClassDef& ku = K(c, u);
     const DuelSpellDef& sd = SP(c, spell);
     float ch;
-    if (sd.defense == DEF_MELEE || sd.school == SCHOOL_PHYSICAL || (sd.flags2 & SF2_AUTO_REPEAT))
+    /* ABI 18, vanilla (Unit::CalculateSpellCritChance, Unit.cpp:3898-3923): DmgClass melee / ranged and wands take the
+     * weapon crit; a DmgClass magic spell of the physical school (Thunder Clap) takes the spell crit */
+    const bool magic_phys = RF(c, RF_SPELL_RESIST) && sd.defense == DEF_MAGIC && sd.school == SCHOOL_PHYSICAL;
+    if (sd.defense == DEF_MELEE || (sd.school == SCHOOL_PHYSICAL && !magic_phys) || (sd.flags2 & SF2_AUTO_REPEAT))
         ch = ku.melee_crit + u.melee_crit_bonus;   /* ABI 17: a wand shot crits as a ranged attack (U:3898-3910) */
     else ch = ku.spell_crit + ((frozen && !(sd.flags2 & SF2_PET_AI)) ? ku.spell_crit_vs_frozen : 0.0f) + t.spell_crit_taken_pct;
     ch += sd.crit_bonus + aura_crit_bonus(c, u, spell) + t.crit_taken_bonus;
@@ -728,7 +732,12 @@ static float compute_effect_damage(Ctx& c, int ui, int ti, int spell, const Duel
             dmg += u.dmg_done_flat;
             if (dmg < 0.0f) dmg = 0.0f;
         }
-        if (physical) dmg = floorf(dmg * ku.phys_dmg_mult);   /* MeleeDamageBonusDone: physical %-done */
+        /* MeleeDamageBonusDone: physical %-done. ABI 18, vanilla: a magic-class physical spell (Thunder Clap) goes
+         * through SpellDamageBonusDone instead (Unit::CalculateSpellDamage, Entities/Unit.cpp:1840-1855), which skips
+         * a %-done aura that needs an item (EquippedItemClass != -1: Two-Handed Weapon Specialization, Unit.cpp:
+         * 7157-7168). WotLK applies such an aura there when the item fits. */
+        const bool spell_path = RF(c, RF_SPELL_RESIST) && sd.defense == DEF_MAGIC;
+        if (physical && !spell_path) dmg = floorf(dmg * ku.phys_dmg_mult);
     }
     /* done side: spell-specific talent %, global %, Ice Lance vs frozen, one-cast buffs (Shadowstep) */
     float done = sd.dmg_mult * (1.0f + u.dmg_done_pct / 100.0f) * (1.0f + extra_dmg_pct / 100.0f);
@@ -754,6 +763,13 @@ static float compute_effect_damage(Ctx& c, int ui, int ti, int spell, const Duel
     if (is_area_target(ef.target) && t.aoe_taken_pct != 0.0f) dmg = floorf(dmg * (1.0f + t.aoe_taken_pct / 100.0f));   /* Feint */
     if (physical) dmg = floorf(dmg * (1.0f + t.phys_taken_pct / 100.0f));
     if (t.dmg_taken_all[sd.school] != 1.0f) dmg = floorf(dmg * t.dmg_taken_all[sd.school]);
+    if (RF(c, RF_ARMOR_FLOAT)) {
+        /* ABI 18, vanilla: the crit bonus comes before armor (Unit::CalculateSpellDamage, Entities/Unit.cpp:1859-1871) */
+        if (precrit) *precrit = physical ? armor_reduce(c, u, t, dmg) : dmg;
+        if (crit) dmg = floorf(dmg * crit_mult_for(c, u, sd));
+        if (physical) dmg = armor_reduce(c, u, t, dmg);
+        return apply_resilience(c, t, dmg, crit);
+    }
     if (physical) dmg = armor_reduce(c, u, t, dmg);
     if (precrit) *precrit = dmg;   /* ABI 11: m_damage at OnHit (done and taken modifiers, no crit, no resilience) */
     if (crit) dmg = floorf(dmg * crit_mult_for(c, u, sd));
@@ -1587,7 +1603,9 @@ static int aura_apply_d(Ctx& c, int src, int dst, int def, int spell, float comp
             float bonus = floorf(ef.coef * K(c, srcu).spell_power);
             v = floorf((ef.value + bonus) * (spell >= 0 ? SP(c, spell).dmg_mult : 1.0f));
         } else if (ef.type == AE_MOD_ATTACK_POWER && ef.coef > 0.0f) {
-            v = ef.value + floorf(ef.coef * K(c, srcu).attack_power);   /* Blood Fury-like scaling */
+            /* Blood Fury (Spells/SpellEffects.cpp:764-773): uint32(25 x GetTotalAttackPowerValue / 100), the total attack
+             * power with every aura on the caster (Battle Shout, a Demoralizing Shout on it) at the cast (ABI 18) */
+            v = ef.value + floorf(ef.coef * unit_ap(c, srcu));
         }
         a.amount[k] = v;
     }
@@ -1624,6 +1642,9 @@ static int aura_apply_d(Ctx& c, int src, int dst, int def, int spell, float comp
     if (hostile && (ad.flags & AF_DEBUFF) && !(spell >= 0 && (SP(c, spell).flags2 & SF2_NO_REVEAL))) break_stealth(c, dst);
     if (unit_loc(t)) {
         if (t.cast_spell >= 0) cast_cancel(c, dst, FAIL_STUNNED);
+        /* ABI 18: Unit::SetStunned / SetFeared call CastStop at once (Entities/Unit.cpp:1479-1484, 10134-10143), which
+         * ends the wand too: a stun that a trinket breaks within the same tick still stops it */
+        wand_stop(c, dst);
     } else if ((t.state & US_SILENCED) && t.cast_spell >= 0 && (SP(c, t.cast_spell).flags2 & SF2_PREV_SILENCE)) {
         cast_cancel(c, dst, FAIL_SILENCED);
     }
@@ -2516,6 +2537,24 @@ static void spell_effects(Ctx& c, int ui, int ti, int spell, const SpellHit& h, 
         case EFF_MASS_DISPEL:
             mass_dispel(c, ui, ti, spell, ef);
             break;
+        case EFF_POWER_BURN: {   /* ABI 18: Mana Burn (Spell::EffectPowerBurn, SpellEffects.cpp:1807-1832) */
+            if (!unit_alive(t) || K(c, t).power_type != ef.misc) break;
+            const float want = roll_points(c, ef.base_min, ef.base_max);
+            const float burned = floorf(fminf(t.power > 0.0f ? t.power : 0.0f, want));   /* int32(GetPower) */
+            if (burned <= 0.0f) break;
+            t.power -= burned;
+            log_event(e, EV_ENERGIZE, (int8_t)ui, (int8_t)ti, (int16_t)spell, -1, -(int32_t)burned, 0, 0, ef.misc);
+            /* int32(burned x multiplier), then the done and taken % modifiers (CalculateSpellEffectDamage): the
+             * school damage path with a fixed base, no spell power (no bonus coefficient) and no crit */
+            DuelEffectDef dd = ef;
+            dd.type = EFF_SCHOOL_DAMAGE;
+            dd.base_min = dd.base_max = (int32_t)(burned * ef.value);
+            dd.coef = 0.0f;
+            float dmg = compute_effect_damage(c, ui, ti, spell, dd, false, false, h.combo, 0.0f);
+            if (RF(c, RF_SPELL_RESIST))
+                dmg = partial_resist(c, ti, sd.school, (sd.flags2 & SF2_BINARY) != 0, false, dmg);
+            total += deal_damage(c, ui, ti, dmg, sd.school, spell, -1, OUT_HIT, 0);
+        } break;
         case EFF_BACKLASH:   /* ABI 11: Shadow Word: Death (spell_pri_shadow_word_death, OnHit: 32409 with GetHitDamage) */
             if (h.backlash > 0.0f && ef.aura >= 0 && unit_alive(u))
                 aura_apply(c, ui, ui, ef.aura, spell, floorf(h.backlash), false);
@@ -3135,6 +3174,11 @@ static int try_cast_impl(Ctx& c, int ui, int spell, bool dry_run, bool timed) {
         if ((sd.flags & SF_REQ_BEHIND) && has_in_arc(t, u, DUEL_PI)) return FAIL_FACING;
         if ((sd.flags & SF_REQ_TARGET_FACING) && !has_in_arc(t, u, DUEL_PI)) return FAIL_FACING;
     }
+    /* ABI 18: a power burn needs a target of that power type (Spell::CheckCast, Spell.cpp:5534-5541: Mana Burn at a
+     * warrior is SPELL_FAILED_BAD_TARGETS) */
+    for (int k = 0; k < sd.n_effects; ++k)
+        if (sd.effects[k].type == EFF_POWER_BURN && ti != ui && K(c, t).power_type != sd.effects[k].misc)
+            return FAIL_BAD_TARGET;
     if (dry_run) return FAIL_NONE;
 
     /* a new generic cast breaks the unit's channel (Evocation); a pet's spell or an on-next-swing strike does not */
@@ -3521,6 +3565,7 @@ void test_deal_impl(Ctx& c, int src, int dst, float dmg) {
 void test_partial_resist_row_impl(uint32_t index, uint32_t out[5]) { partial_resist_row(index, out); }
 float test_partial_resist_impl(Ctx& c, int ti, int school, float dmg) { return partial_resist(c, ti, school, false, false, dmg); }
 float test_eff_resist_pct_impl(const Ctx& c, int ti, int school) { return eff_resist_pct(c, ti, school); }
+int test_roll_spell_hit_impl(Ctx& c, int ui, int ti, int spell) { return roll_spell_hit(c, ui, ti, spell); }   /* ABI 18 */
 void test_deal_school_impl(Ctx& c, int src, int dst, float dmg, int school) {
     deal_damage(c, src, dst, dmg, school, -1, -1, OUT_HIT, 0);
 }

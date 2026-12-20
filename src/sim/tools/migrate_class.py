@@ -33,8 +33,8 @@ import torch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python"))
-from duelgym import core, ruleset  # noqa: E402
-from trainkit.ckpt import ruleset_of  # noqa: E402
+from duelgym import core  # noqa: E402
+from trainkit.ckpt import compile_rules_of  # noqa: E402
 
 FIRST = "torso.0.weight"
 FIXED_BUFFERS = ("stop_cast", "slot_cls_idx")
@@ -81,7 +81,7 @@ class Migrator:
         cfg = ck["config"]
         self.cfg = cfg
         self.arena = cfg.get("mode") == "arena"
-        self.R, self.man, _ = ruleset.compile_ruleset(ruleset_of(cfg))
+        self.R, self.man, _ = compile_rules_of(cfg)
         old_classes = list(cfg["classes"])
         new_classes = [c["key"] for c in self.man.classes]
         if new_classes[:len(old_classes)] != old_classes:

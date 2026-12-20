@@ -246,7 +246,7 @@ const KeyAuras = (() => {
       if (!c || !d) continue;
       const rem = a[2] < 0 ? -1 : Math.max(0, a[2] - shift), prev = byDef.get(a[0]);
       if (prev && prev.rem >= rem) continue;
-      byDef.set(a[0], { kind: c.kind, rank: c.rank || 0, prio: c.prio || 0, def: a[0], name: d.name, icon: d.icon,
+      byDef.set(a[0], { kind: c.kind, rank: c.rank || 0, prio: c.prio || 0, def: a[0], name: d.name + (d.tag ? ` (${d.tag})` : ""), icon: d.icon,
                         abbr: abbrOf(d.name), rem, dur: a[3], count: a[4] });
     }
     out.push(...byDef.values());

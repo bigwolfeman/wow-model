@@ -67,15 +67,15 @@ def canonical_stats(st: np.ndarray) -> bytes:
     return b"".join(out)
 
 
-# per ruleset: the decision rate the digest runs at, and the decisions that cover the same game time (300 s)
-_RULESET_RUN = {"wotlk335": ({}, 3000), "vanilla1121": ({"tick_ms": 50, "frame_skip": 1}, 6000)}
+# per ruleset: the decisions that cover the same game time (300 s) at its own decision rate (ruleset.default_timing)
+_RULESET_RUN = {"wotlk335": 3000, "vanilla1121": 6000}
 
 
 def digest(steps: int | None = None, envs_per_pair: int = 16, dll: str | None = None, ruleset_name: str = "wotlk335",
            threads: int = 4) -> tuple[str, dict]:
     if dll:
         core.load_library(dll)   # the library is cached process-wide: load the requested build first
-    cfg, default_steps = _RULESET_RUN[ruleset_name]
+    cfg, default_steps = ruleset.default_timing(ruleset_name), _RULESET_RUN[ruleset_name]
     steps = default_steps if steps is None else steps
     R, man, _ = ruleset.compile_ruleset(ruleset_name)
     E = core.enums()

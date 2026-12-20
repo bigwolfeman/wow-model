@@ -9,7 +9,7 @@ Time base: one replay frame per engine tick (header config tick_ms). A unit's "l
 countdown (config countdown_ms) while it is alive. "In control" = not stunned, feared, incapacitated (US_CONFUSED) or
 charging. "Rooted" = US_ROOTED or US_FROZEN.
 
-    idle_frac              live in-control ticks with no movement, no cast or channel, no GCD running and no
+    idle_frac              live in-control ticks with no movement, no cast or channel, no running wand, no GCD and no
                            cast/queue event of its own, over live in-control ticks
     still_under_cast_frac  ticks an enemy casts at the unit while it stands still, over the ticks an enemy casts at it
                            (only in-control, unrooted ticks: those where moving was possible)
@@ -137,6 +137,9 @@ def replay_flags(rec: dict) -> dict[str, float]:
     ROOT = E["US_ROOTED"] | E["US_FROZEN"]
     ev_cs, ev_ok, ev_fail, ev_q = E["EV_CAST_START"], E["EV_CAST_SUCCESS"], E["EV_CAST_FAIL"], E["EV_QUEUE"]
     ev_dmg, ev_heal, ev_int = E["EV_DAMAGE"], E["EV_HEAL"], E["EV_INTERRUPT"]
+    # ABI 18: a wand (auto-repeat Shoot) is a running state. Its start counts as one cast of it, its shots are no
+    # casts, and its end (EV_CAST_INTERRUPT when another cast starts or the unit moves) is no interrupt or failure.
+    auto_rep = {i for i, s in enumerate(spells) if s.get("auto_repeat")}
     hit_out = {E["OUT_HIT"], E["OUT_CRIT"]}
     fail_name = {v: k[5:] for k, v in E.items() if k.startswith("FAIL_")}
     max_hp = [float(u["max_hp"]) for u in h["units"]]
@@ -171,7 +174,7 @@ def replay_flags(rec: dict) -> dict[str, float]:
                 acted[src] = True
             if src in W:
                 w = W[src]
-                if typ == ev_ok and e[3] >= 0:
+                if (typ == ev_ok and e[3] >= 0 and e[3] not in auto_rep) or (typ == ev_cs and e[3] in auto_rep):
                     w["casts"][e[3]] = w["casts"].get(e[3], 0) + 1
                 elif typ == ev_fail and started:
                     w["fails"] += 1
@@ -202,7 +205,8 @@ def replay_flags(rec: dict) -> dict[str, float]:
             enemies = [j for j in range(n) if teams[j] != teams[k] and not (U[j][ST] & DEAD)]
             if in_ctrl:
                 w["ctrl"] += 1
-                busy = u[CAST] >= 0 or u[GCD] > 0 or acted[k]
+                wand = "w" in f and f["w"][k][0] >= 0   # a running wand shoots: not idle
+                busy = u[CAST] >= 0 or u[GCD] > 0 or acted[k] or wand
                 if not moved and not busy:
                     w["idle"] += 1
                 if not (st & ROOT) and any(U[j][CAST] >= 0 and aim[j] == k for j in enemies):

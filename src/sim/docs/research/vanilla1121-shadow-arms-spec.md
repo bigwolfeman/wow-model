@@ -100,7 +100,7 @@ swaps. Confidence: med (guide consensus, not one fixed "standard").
 | Improved Inner Fire | 3/3 | 14771 | Inner Fire armor +30 % | D (loadout) |
 | Blackout | 5/5 | 15326 | 10 % proc (ProcChance 10), stun 15269 for 3 s, on SW:P, MB, MF, DP, ToW (family mask from CDB `spell_proc_event` 15268) | D |
 | Improved SW: Pain | 2/2 | 15317 | SW:P duration +6 s | D |
-| Shadow Focus | 3/5 | 15328 | -6 % chance to be missed for shadow spells (SPELLMOD_RESIST_MISS_CHANCE, `U:3736-3737`) | D |
+| Shadow Focus | 3/5 | 15328 | -6 % chance to be missed (SPELLMOD_RESIST_MISS_CHANCE, `U:3736-3737`) for the spells of its class mask only (EffectItemType 0x68B8000: SW:P, Psychic Scream, MF, DP, Silence, VE, ToW). Not Mind Blast (0x2000), Mana Burn (0x10) or Blackout | D (per-spell `hit_bonus`, ABI 18) |
 | Improved Psychic Scream | 2/2 | 15448 | Psychic Scream cooldown -4 s | D |
 | Improved Mind Blast | 2/5 | 15312 | Mind Blast cooldown -1 s | D |
 | Mind Flay | 1/1 | 15407 learns 18807 R6 at 60 | see §3 | D |
@@ -112,8 +112,10 @@ swaps. Confidence: med (guide consensus, not one fixed "standard").
 | Darkness | 5/5 | 15310 | +10 % to MB and DP (all effects), SW:P and MF (DoT), ToW (damage) | D |
 | Shadowform | 1/1 | 15473 | see §3 | G |
 
-Note: Shadow Focus 3/5 gives 6 % hit for shadow spells. Same-level spell miss is 4 % with a 1 % floor (§5.3), so
-2/5 (4 %) already reaches the floor. The third point is wasted in CMaNGOS duels. Keep the guide build for the
+Note: Shadow Focus 3/5 gives 6 % hit to the spells of its class mask. Same-level spell miss is 4 % with a 1 % floor
+(§5.3), so 2/5 (4 %) already reaches the floor for those spells. The third point is wasted in CMaNGOS duels. Mind
+Blast is not in the mask: it misses 4 - 1 (gear) = 3 %. Errata 2026-12-20: the first port gave the 6 % to the whole
+shadow school. Keep the guide build for the
 first baseline; a talent sweep can move the point. Confidence: high (core), the "wasted" claim is high for 1v1 at
 equal level.
 
@@ -200,12 +202,12 @@ with equip spells resolved through DBC. Formulas from `SS:134-260`, `P:5168-5260
 | Total str/agi/sta/int/spi | 242/104/296/27/48 | 34/38/207/247/146 | |
 | Max HP | 4469 | 3277 (3977 with own PW:F 70 sta) | base + 20 + 10 x (sta - 20), `SS:154-194` |
 | Max mana | 0 | 4861 | base + 20 + 15 x (int - 20), `SS:169-210` |
-| Melee AP | 828 (1030 with Battle Shout 202) | 48 | warrior 3 x L + 2 x str - 20 + items 144 + set 40, `SS:213-260` |
+| Melee AP | 828 (1030 with Battle Shout 202) | 24 (Str 34 - 10; errata 2026-12-20, was 48) | warrior 3 x L + 2 x str - 20 + items 144 + set 40, `SS:213-260` |
 | Spell damage | 0 | 262 all schools + 53 shadow = 315 shadow | items + 2 pc |
 | Healing | 0 | 262 | items + 2 pc |
 | Melee crit | 26.2 % battle, 29.2 % berserker | 1.9 % | agi/20 (both classes at 60, `P:5168-5210`) + items 11 + Cruelty 5 + Axe Spec 5 (+3 berserker). No base crit: flat crit comes only from auras, `SA:3906-3907` |
 | Spell crit | 0 | 7.14 % | 2.97 + int / (10.03 + 0.82 x 60), `P:5256-5290` |
-| Hit | 3 % melee | 1 % spell (+6 % shadow from Shadow Focus) | items |
+| Hit | 3 % melee | 1 % spell (+6 % on Shadow Focus's mask, see §2.1) | items |
 | Weapon skill | 305 (2H axe, Orc racial) | 300 | `U:4127` uses max(skill, max skill) in PvP |
 | Weapon | 153-256, 3.8 s; white hit 389-495 | 69-129, 2.4 s; wand 70-131 shadow, 1.8 s | (weapon + AP/14 x speed) x 1.03 2H spec, `SS:312-375` |
 | Armor | 4251 | 903 (2716 with Inner Fire 1813) | items + 2 x agi, `SS:134-152` |
@@ -240,7 +242,7 @@ a cast time is given. Range already includes Shadow Reach where it applies. "Bin
 | Greater Heal R4 | 10965 (holy) | 1813-2021 | 0.857 | 3.0 s / - | 655 | 40 | - | - | - | - | HEAL | D (not in Shadowform) |
 | Dispel Magic R2 | 988 (holy) | removes 2 magic effects | - | - / - | 258 (18 % base mana) | 30 | - | - | - | - | DISPEL | D |
 | Fade R6 | 10942 (holy) | threat -820 | - | - / 30 s | 275 | self | 10 s | - | - | - | none (no threat) | **G**: no threat model; no 1v1 value, skip |
-| Mana Burn R5 | 10876 | burns 738-781 mana, damage 0.5 x burned | 0 | 3.0 s / - | 270 | 30 | - | - | - | yes | none | **G**: POWER_BURN effect. Warrior has no mana: skip for this pairing |
+| Mana Burn R5 | 10876 | burns 746-788 mana (BP 737 + 8 level scaling, + 1-43; errata 2026-12-20, was 738-781), damage int(0.5 x burned) with the % modifiers, no spell power, no crit | 0 | 3.0 s / - | 270 | 30 | - | - | - | yes | POWER_BURN | Done (ABI 18 `EFF_POWER_BURN`, `SE:1807-1832`). Binary. A target without mana: SPELL_FAILED_BAD_TARGETS, so never at the warrior. `test_mana_burn_*`, C `test_vanilla_rules_abi18` |
 | Shadowform | 15473 | +15 % shadow damage done (aura 79), -15 % physical damage taken (aura 87), form 28 | - | - / 1.5 s, cat 39 | 574 (40 % base mana) | self | until cancelled | - | - | - | STANCE + MOD_MAGIC_DMG_DONE_PCT + MOD_DMG_TAKEN_PCT (school) | **G**: spells with ATTR_NOT_SHAPESHIFT and no form-28 bit in `Stances` cannot be cast in form (`SM:389-432`): Renew, Flash Heal, Greater Heal, Fear Ward, Desperate Prayer. Needs a "stances_not" rule |
 | Inner Fire R6 | 10952 (holy) | armor 1395 x 1.3 = 1813, 20 charges, one per melee or ranged hit taken (ProcFlags 680) | - | - / - | 315 | self | 10 min | magic | - | - | none | **G**: flat armor aura + charge loss on hit taken |
 | Inner Focus | 14751 | next spell: cost 0, +25 % crit | - | - / 3 min, off GCD | 0 | self | until used | - | - | - | NEXT_SPELL; MOD_POWER_COST_PCT, MOD_SPELL_CRIT_PCT | D |
@@ -281,23 +283,23 @@ no StartRecoveryTime in DBC.
 | Intimidating Shout | 5246 -> 20511 | main target: 8 s "cower" (stun aura 12, mechanic fear, breaks on any damage); others: fear 8 s in 8 yd, max 5 | 25 | 3 min / 1.5 s | any | 8 s | fear | FEAR (shared with Psychic Scream) | APPLY_AURA STUN with `mechanic` FEAR + AF_BREAK_ON_DAMAGE; AoE fear | D (1v1 uses only the cower; script `WAR:22-31` keeps the main target out of the fear effects) |
 | Berserker Rage | 18499 | immune fear and knockout; rage from damage taken x 1.3 (`P:2471-2473`) | 0 | 30 s / 1.5 s | berserker | 10 s | - | - | MECHANIC_IMMUNITY + MOD_RAGE_TAKEN_PCT | D (not usable while feared) |
 | Recklessness | 1719 | +100 % crit, +20 % damage taken, immune fear | 0 | 30 min, cat 132 / 1.5 s | berserker | 15 s | - | - | MOD_MELEE_CRIT_PCT + MOD_DMG_TAKEN_ALL_PCT + MECHANIC_IMMUNITY | D |
-| Retaliation | 20230 -> 20240 | 30 charges, counter each melee hit from the front | 0 | 30 min, cat 132 | battle | 15 s | - | - | PROC (needs "attacker in front" cond, `WAR:63-74`) | D (no value vs priest) |
+| Retaliation | 20230 -> 20240 | 30 charges, a weapon strike back at each melee hit (the script fails only when the warrior faces the attacker's back, which a melee attacker never shows) | 0 | 30 min, cat 132 (shared with Recklessness) | battle | 15 s | - | - | PROC + WEAPON_DAMAGE, `WAR:63-74` | Done (ABI 18). `test_retaliation_strikes_back_and_locks_recklessness` |
 | Shield Wall | 871 | -75 % damage taken | 0 | 30 min, cat 132 | defensive; shield | 10 s | - | - | - | deferred |
-| Disarm | 676 | disarm | 20 | 60 s, cat 109 / 1.5 s | defensive | 10 s | disarm | DISARM | DISARM | D (low value vs a caster) |
+| Disarm | 676 | disarm the main hand: fists 1-2 at 2.0 s (`SA:2492-2517`); a wand keeps working | 20 | 60 s, cat 109 / 1.5 s | defensive | 10 s | disarm | DISARM | DISARM | Done (ABI 18). `test_disarm_*` |
 | Rend R7 | 11574 | 28 per 3 s (21 x 1.35) | 10 | - / 1.5 s | battle, defensive | 21 s, 7 ticks | bleed | - | PERIODIC_DAMAGE AF_BLEED, coef 0 | D |
 | Heroic Strike R8 | 11567 | next swing + 138 | 15 | - / off GCD | any | - | - | - | NEXT_SWING | D |
 | Cleave R5 | 20569 | next swing + 50, 2 targets | 20 | - / off GCD | any | - | - | - | NEXT_SWING | D (1v1: skip) |
 | Slam R4 | 11605 | weapon + 87 | 15 | - / 1.5 s; 1.5 s cast | any | - | - | - | cast_ms 1500 | D (med: swing timer behaviour during the cast not traced) |
 | Execute R5 | 20662 -> 20647 | 600 + 15 per rage left after the cost; all rage spent on hit, kept on miss (`WAR:33-51`) | 15 | - / 1.5 s | battle, berserker | - | - | - | EXECUTE, EXECUTE_RAGE; `per_cp` 15, `misc` 100 (no cap) | D |
 | Sunder Armor R5 | 11597 | -450 armor per stack, 5 stacks | 15 | - / 1.5 s | any | 30 s | - | - | none | **G**: flat armor aura with stacks |
-| Thunder Clap R6 | 11581 | 103 damage, attack speed -10 % in 8 yd | 20 | 4 s / 1.5 s | battle | 30 s | - | - | SCHOOL_DAMAGE + MOD_ATTACK_SPEED_PCT | D (no value vs priest) |
+| Thunder Clap R6 | 11581 | 103 damage, attack speed -10 % (attack time x 1.1) in 8 yd. DmgClass magic: spell hit and crit (x 1.5), no Two-Handed Weapon Specialization (`U:7157-7168`), crit before armor (`U:1859-1871`) | 20 | 4 s / 1.5 s | battle | 30 s | - | - | SCHOOL_DAMAGE + MOD_ATTACK_SPEED_PCT | Done (ABI 18). `test_thunder_clap_hit_crit_and_slow` |
 | Piercing Howl | 12323 | snare -50 % in 10 yd | 10 | - / 1.5 s | any | 6 s | snare | - | MOD_SPEED_PCT ENEMY_AOE | D |
 | Battle Stance | 2457 (+21156) | form 17 | 0 | 1 s, cat 47 / off GCD | - | - | - | - | STANCE | D |
 | Berserker Stance | 2458 (+7381) | +3 % crit, +10 % damage taken | 0 | 1 s / off GCD | - | - | - | - | STANCE + MOD_MELEE_CRIT_PCT + MOD_DMG_TAKEN_ALL_PCT | D |
 | Defensive Stance | 71 (+7376) | -10 % damage taken, -10 % damage done | 0 | 1 s / off GCD | - | - | - | - | STANCE + MOD_DMG_TAKEN_ALL_PCT + MOD_DMG_DONE_PCT | D |
 | Bloodrage | 2687 -> 29131 | +10 rage, then +1 rage/s for 10 s; costs 20 % base HP = 337; enters combat | 337 HP | 60 s / off GCD | any | 10 s | - | - | ENERGIZE + LOSE_HEALTH + PERIODIC_ENERGIZE | D |
-| Battle Shout R6 | 11551 | +193 AP (185 + 8 level scaling) x 1.05 = 202 | 10 | - / 1.5 s | any | 3 min (2 + 50 %) | - | - | MOD_ATTACK_POWER, radius 20 yd | D |
-| Demoralizing Shout R5 | 11556 | -148 AP in 10 yd | 10 | - / 1.5 s | any | 30 s | - | - | MOD_ATTACK_POWER negative | D (no value vs priest) |
+| Battle Shout R6 | 11551 | +193 AP (185 + 8 level scaling) x 1.05 = 202 | 10 | - / 1.5 s | any | 3 min (2 + 50 %) | - | - | MOD_ATTACK_POWER, radius 20 yd | Done (ABI 18: an aura at the duel start, recast in combat). `test_battle_shout_is_an_aura_and_recasts` |
+| Demoralizing Shout R5 | 11556 | -146 AP (BP -141 - 6 level scaling + 1; errata 2026-12-20, was -148) in 15 yd with Booming Voice | 10 | - / 1.5 s | any | 45 s with Booming Voice | - | - | MOD_ATTACK_POWER negative | Done (ABI 18). `test_demoralizing_shout_takes_146_attack_power` |
 | Whirlwind | 1680 | normalized weapon, 4 targets in 8 yd | 25 | 10 s, cat 891 / 1.5 s | berserker | - | - | - | WEAPON_DAMAGE `normalized` ENEMY_AOE | D |
 | Sweeping Strikes | 12292 | 5 charges, next hits also hit a second target | 30 | 30 s | battle | 20 s | - | - | - | D (1v1: skip) |
 | Blood Fury (Orc) | 20572 -> 23234, 23230 | +25 % of current total AP for 15 s (`SE:764-773`), and healing taken -50 % for 25 s on self | 0 | 2 min / 1.5 s | any | 15 s / 25 s | - | - | none for "pct of AP at cast" | **G**: script effect |
@@ -312,7 +314,7 @@ range is SpellRange 95 = 8-25 yd. Confidence: high for data, med where marked.
 
 * Priest rows: 25. Data only (D): 13. Gaps (G): 10 (VE, Psychic Scream break rule, Fade, Mana Burn, Shadowform
   restriction, Inner Fire, Devouring Plague, Touch of Weakness, Shoot, Fear Ward), plus Hex of Weakness for Troll.
-  Not needed for this pairing: Fade, Mana Burn, Fear Ward, Hex.
+  Not needed for this pairing: Fade, Mana Burn (built anyway, ABI 18: the priest mirror), Fear Ward, Hex.
 * Warrior rows: 32. D: 26. G: 3 (Sunder Armor, Blood Fury, Hardiness). Deferred: 3 (Shield Bash, Shield Wall,
   weapon swap).
 
@@ -354,7 +356,8 @@ Confidence: high.
 ### 5.4 Binary and partial resists, school resistance
 
 * `IsBinarySpell` (`SM.h:696-730`): pre-WotLK, a spell is binary if it has any non-damage effect or aura. SW:P, MF,
-  VE, Psychic Scream, Silence and DP are binary. Mind Blast and Mana Burn are not.
+  VE, Psychic Scream, Silence and DP are binary. Mind Blast is not. Mana Burn is binary too (`IsSpellEffectDamage`
+  leaves POWER_BURN out, `SM.h:644`; errata 2026-12-20).
 * Resist chance (`U:4079-4125`): binary spells add the full resistance percent to the miss die. Non-binary spells add
   the "100 % resisted" column of `SPELL_PARTIAL_RESIST_DISTRIBUTION` (`U:~150-220`, interpolated to 10001 rows).
 * Effective resistance (`U:3988-4039`): `res / max(attacker max skill, 100) x 100 x 0.75`, cap 75 %. At 60 the
@@ -403,7 +406,9 @@ caller. Port: data `armor_k` 5500; C++ small (the sim rounds up with ceil at `co
 
 `GetCritMultiplier` (`U:3609-3648`): 2.0 for melee and ranged, 1.5 for magic and heals. CRIT_DAMAGE_BONUS auras
 multiply, then SPELLMOD_CRIT_DAMAGE_BONUS (Impale) acts on the bonus part (2.0 -> 2.2 with Impale 2/2). Port: data
-(same values as WotLK). Confidence: high.
+(same values as WotLK). A spell crit comes before armor (`CalculateSpellDamage`, `U:1859-1871`): the engine does
+that under `RF_ARMOR_FLOAT` (ABI 18). A magic-class physical spell (Thunder Clap) crits as a spell, x 1.5.
+Confidence: high.
 
 ### 5.9 Spell and channel pushback
 
@@ -548,15 +553,15 @@ Effort is agent work time. S = under 1 h, M = 1-4 h, L = 4-12 h.
 
 ### 6.1 Data only
 
-Status on 2026-12-20 (ABI 17). "Done" means built, cited and covered by a test; the test is named.
+Status on 2026-12-20 (ABI 18). "Done" means built, cited and covered by a test; the test is named.
 
 | # | Task | Effort | Status |
 |---|---|---|---|
 | D1 | `rules/vanilla1121/ruleset.json` + `globals.json`: §1 values (armor_k 5500, rage 230.6/7.5/2.5, decay 1.25, queue 0, spell_miss_min 1, pushback fields, dr fields, melee_leeway 2.67, server_tick_ms) with core cites | S | Done. Cites in `globals.json` `_source`. `armor_k` is 550 (the engine computes 0.1 x armor / armor_k, the same 5500 at 60). Also server grid 50/50, session latency 60 (RTT), input delay 30, bot cadence 100/0. `test_globals_are_the_stock_server` |
 | D2 | `priest_shadow.json`: the 13 D rows of §3, talents of §2.1, auras, procs (Blackout 10 %, Shadow Weaving, Martyrdom), loadout of §2.5 | M | Done (plus Touch of Weakness, Inner Focus, Will of the Forsaken, the Insignia). `test_mind_blast_hit_size`, `validate.py --ruleset vanilla1121` |
-| D3 | `warrior_arms.json` (vanilla): the 26 D rows of §4, talents of §2.2, stances with `stance_rage_keep` 25, procs (Improved Hamstring 15 %, Deep Wounds, Enrage, Blood Craze, Anger Management) | M | Done, 22 slots. Left out (listed in the file's `_build`): Disarm, Thunder Clap, Demoralizing Shout, Cleave, Sweeping Strikes, Retaliation, Shield Bash / Wall, Battle Shout recast, the bow. `test_mortal_strike_hit_size_and_gcd_latency`, `test_execute_spends_all_rage` |
+| D3 | `warrior_arms.json` (vanilla): the 26 D rows of §4, talents of §2.2, stances with `stance_rage_keep` 25, procs (Improved Hamstring 15 %, Deep Wounds, Enrage, Blood Craze, Anger Management) | M | Done, 27 slots. ABI 18 added Disarm, Thunder Clap, Demoralizing Shout, Retaliation and Battle Shout (an aura, recast in combat). Left out (listed in the file's `_build`): Cleave, Sweeping Strikes, Shield Bash / Wall, the weapon swap, the bow. `test_mortal_strike_hit_size_and_gcd_latency`, `test_execute_spends_all_rage`, the ABI 18 tests in §4 |
 | D4 | DR group table per §5.11 and trinket spells per §5.14 | S | Done (`common.json`: Insignia of the Horde 5579 / 23276) |
-| D5 | `stats.py` vanilla branch (Python): §2.5 formulas, no ratings | M | Done (`compute_stats_vanilla`, picked by `"stat_model": "vanilla1121"`). Priest AP is Str - 10 = 24, not the 48 in §2.5 |
+| D5 | `stats.py` vanilla branch (Python): §2.5 formulas, no ratings | M | Done (`compute_stats_vanilla`, picked by `"stat_model": "vanilla1121"`). Priest AP is Str - 10 = 24 (§2.5 fixed). `test_stat_sheet_matches_spec` |
 | D6 | Validation fixtures: 20 hand-computed values from §2.5 and §3/§4 (HP, mana, MB avg, MS avg, rage per white hit) checked in a test | S | Done. `tests/python/test_vanilla1121.py`, C `test_vanilla_rules_abi17`, `docs/validation_vanilla1121.md` |
 
 ### 6.2 C++
@@ -578,12 +583,17 @@ global, so `wotlk335` keeps the upstream digests.
 | C10 | Wand auto-repeat (own swing timer, no casting while moving) and Shadowform `stances_not` restriction | §3 | M | Done. `test_wand_auto_repeat` |
 | C11 | Per-unit melee reach from race model; spell range leeway and 10 % cast tolerance | §5.16 | S | Not needed for this matchup: Orc and Undead both have reach 1.5, so the one global is exact. Leeway and the 10 % tolerance are upstream's |
 | C12 | Blood Fury script, armor formula without ceil, duel end at 1 HP | §5.7, §5.14, §5.19 | S | Done (Blood Fury in data: +25 % of sheet AP, -50 % healing; 1 HP end was upstream's) |
-| C13 | Deferred: Mana Burn, Fade/threat, weapon swap for Shield Bash and Shield Wall | §3, §4 | L | Deferred, not built |
+| C13 | Mana Burn, Fade/threat, weapon swap for Shield Bash and Shield Wall | §3, §4 | L | Mana Burn done (ABI 18, `EFF_POWER_BURN`). Fade (no threat model, no 1v1 value) and the weapon swap (needs an item-swap model) are not built |
 
 Also built (not in the list): `RF_REGEN_TICKS` (2 s regen ticks at a random phase), the obs health scale
 (`obs_hp_norm` 5000), channels on a target (Mind Flay's snare and damage end together), the vanilla scripted bots
 (Shadow Priest, Arms Warrior) with a tick-free cadence (`bot_period_ms`), and the vanilla fingerprint
 (`tools/fingerprint.py --ruleset vanilla1121`, reference in `data/rules/vanilla1121/fingerprint.txt`).
+
+ABI 18 also built: the per-spell `hit_bonus` (Shadow Focus on its mask), the vanilla spell-damage path for a
+magic-class physical spell (no item-bound %-done, crit before armor), the wand stop when a stun or fear lands
+(`CastStop`, `U:1479-1484`), Blood Fury on the total AP, the Arms bot rewrite (Berserker Stance home, early
+Recklessness, the Overpower dance) and the trainer knob `sim.globals_override`.
 
 ### 6.3 Referee and deploy server patch
 

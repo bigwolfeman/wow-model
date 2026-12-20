@@ -38,9 +38,7 @@ def main():
     args = ap.parse_args()
 
     R, man, _ = ruleset.compile_ruleset(args.ruleset)
-    cfg = {}
-    if args.ruleset == "vanilla1121":   # the vanilla policy decides at 20 Hz on the 50 ms server loop
-        cfg = {"tick_ms": 50, "frame_skip": 1}
+    cfg = ruleset.default_timing(args.ruleset)   # ruleset.json "timing" (vanilla1121: 20 Hz on the 50 ms loop)
     if args.tick_ms is not None:
         cfg["tick_ms"] = args.tick_ms
     if args.frame_skip is not None:

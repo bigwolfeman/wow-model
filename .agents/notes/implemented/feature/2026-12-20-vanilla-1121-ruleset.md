@@ -67,14 +67,27 @@ number and formula cites a CMaNGOS file and function.
 
 - `wotlk335` keeps the upstream duel and arena digests and its tests; a WotLK change still needs no vanilla thought.
 - A vanilla change re-saves the vanilla digest on purpose (`--ruleset vanilla1121 --save`) and says why.
-- The trainer selects the rules with `ruleset.compile_ruleset("vanilla1121", globals_override={...})` and the
-  `DuelCore` overrides `tick_ms=50, frame_skip=1`. The server grid, latency, input delay and bot cadence are globals,
-  so a sweep can change them without editing JSON.
+- The trainers select the rules with `sim.ruleset=vanilla1121`. The Hydra key `sim.globals_override` (default `{}`)
+  sets the server-timing globals (`ruleset.TRAINER_GLOBALS`: session latency, input delay, server tick, map update,
+  bot cadence and reaction, `obs_hp_norm`); an unknown key raises before training. The checkpoint config stores it,
+  and every tool that plays a checkpoint compiles through `trainkit.ckpt.compile_rules_of`, so a replay plays the
+  server the policy learned on. `ruleset.json` `"timing"` (vanilla: 50 ms, frame skip 1) is the default for the
+  tools (`ruleset.default_timing`).
+- The replay header (ABI 18) carries the stance names, the procs and the server globals; frames carry a running
+  wand (`"w"`). The viewer reads the stance names and the twin-aura tags (Mind Flay "DoT" / "snare") from the header,
+  and shows the wand as a running state, not as casts that fail.
 - The observation layout depends on the ruleset (its aura and spell lists): a vanilla checkpoint does not load into a
   WotLK sim. Shadowform shows as its aura, not as a fourth stance feature; the wand state shows through the action
   mask (pressing Shoot while it runs is masked).
-- Not built: spec C13 (Mana Burn, Fade, weapon swap), the warrior kit items listed in `warrior_arms.json` `_build`,
-  and per-unit melee reach (spec C11, exact for this matchup because both models have reach 1.5).
+- ABI 18 adds Mana Burn (`EFF_POWER_BURN`), Disarm, Thunder Clap, Demoralizing Shout, Retaliation and a Battle Shout
+  aura with a recast. Shadow Focus is a per-spell `hit_bonus` on its class mask, not a school-wide hit. Under the
+  vanilla flags a magic-class physical spell skips the item-bound %-done (Two-Handed Weapon Specialization) and a
+  spell crit comes before armor (CMaNGOS `CalculateSpellDamage`).
+- The vanilla Arms bot plays from Berserker Stance with Recklessness at the first melee contact. That moved the
+  warrior's win rate against the Shadow Priest bot from 0.029 to 0.073 (2 x 8192 duels); the priest bot is unchanged.
+  The matchup stays lopsided for scripted bots, and that is a finding about the bots, not a target.
+- Not built: Fade, the weapon swap (Shield Bash, Shield Wall), Cleave, Sweeping Strikes, the bow, and per-unit melee
+  reach (spec C11, exact for this matchup because both models have reach 1.5).
 - Supersedes nothing. It builds the vanilla part of the proposed
   [two-tier simulator](../../proposed/architecture/2026-12-20-two-tier-simulator.md) and uses the 20 Hz timing of
   [decision-rate-independent timing](../bug-fix/2026-12-20-decision-rate-independent-timing.md).

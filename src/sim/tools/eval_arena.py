@@ -17,9 +17,9 @@ import torch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python"))
-from duelgym import core, ruleset  # noqa: E402
+from duelgym import core  # noqa: E402
 import train_arena as ta  # noqa: E402
-from trainkit.ckpt import arch_kw, ruleset_of_file, sim_timing  # noqa: E402
+from trainkit.ckpt import arch_kw, compile_rules_of_file, sim_timing  # noqa: E402
 
 
 def load(path, R, dev):
@@ -138,7 +138,8 @@ def record(a, pol, opp, ck, R, man, dev, comps):
         for r in range(a.replays):
             seed = 5000 + r
             p = out_dir / f"it{ck.get('iter', 0):05d}_{ta.comp_name(man, comp).replace('+', '-')}_{tag}_s{seed}.jsonl"
-            recorder.record_arena(R, man, list(comp), bots, seed=seed, policy=policy, path=p, sim_kw=ta.sim_kw_of(ns))
+            recorder.record_arena(R, man, list(comp), bots, seed=seed, policy=policy, path=p, sim_kw=ta.sim_kw_of(ns),
+                                  ruleset_name=ns.ruleset)
     print("replays in", out_dir)
 
 
@@ -154,7 +155,7 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     a = ap.parse_args()
     dev = torch.device(a.device)
-    R, man, _ = ruleset.compile_ruleset(ruleset_of_file(a.ckpt))
+    R, man, _ = compile_rules_of_file(a.ckpt)
     pol, ck = load(a.ckpt, R, dev)
     opp = load(a.vs, R, dev)[0] if a.vs else None
     cfg = ck["config"]

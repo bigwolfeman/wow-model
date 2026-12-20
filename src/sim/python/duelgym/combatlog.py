@@ -19,7 +19,11 @@ def format_event(ev, man: Manifest, enums: dict, tick_ms: int, names=("A", "B"))
     src = names[ev.src] if 0 <= ev.src <= 1 else "?"
     dst = names[ev.dst] if 0 <= ev.dst <= 1 else "?"
     spell = man.spells[ev.spell]["name"] if 0 <= ev.spell < len(man.spells) else "melee"
-    aura = man.auras[ev.aura]["name"] if 0 <= ev.aura < len(man.auras) else ""
+    aura = ""
+    if 0 <= ev.aura < len(man.auras):   # two auras of one name (Mind Flay's DoT and snare): "Mind Flay (snare)"
+        a = man.auras[ev.aura]
+        aura = a["name"] + (f" ({a['tag']})" if a.get("tag") else "")
+    wand = 0 <= ev.spell < len(man.spells) and man.spells[ev.spell].get("auto_repeat", False)
     kind = evn.get(ev.type, str(ev.type))
     if kind == "DAMAGE":
         out = outn.get(ev.outcome, "?")
@@ -32,12 +36,16 @@ def format_event(ev, man: Manifest, enums: dict, tick_ms: int, names=("A", "B"))
     if kind == "AURA_REMOVE":
         return f"{t:7.2f}  {dst} loses {aura}{' (removed early)' if ev.flags & 1 else ''}"
     if kind == "CAST_START":
+        if wand:   # a wand: an ongoing state (first shot after the wind-up), not a cast bar
+            return f"{t:7.2f}  {src} starts {spell} (first shot in {ev.amount} ms)"
         return f"{t:7.2f}  {src} begins {spell} ({ev.amount} ms)"
     if kind == "CAST_SUCCESS":
         return f"{t:7.2f}  {src} casts {spell}"
     if kind == "CAST_FAIL":
         return f"{t:7.2f}  {src} {spell} failed: {failn.get(ev.extra, ev.extra)}"
     if kind == "CAST_INTERRUPT":
+        if wand:
+            return f"{t:7.2f}  {src} stops {spell}"
         return f"{t:7.2f}  {src} {spell} interrupted: {failn.get(ev.extra, ev.extra)}"
     if kind == "PUSHBACK":
         # a cast bar gets time back (+); a channel loses it (-, ABI 17 vanilla Spell::DelayedChannel)

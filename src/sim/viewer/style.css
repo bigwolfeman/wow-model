@@ -60,6 +60,8 @@ button.primary { background: var(--accent); color: #1b1300; border-color: var(--
 .bar.rage > .fill { background: linear-gradient(#e26b12, #ad4b00); }
 .bar.cast > .fill { background: linear-gradient(#f5c451, #c48f1d); }
 .bar.cast.idle { opacity: 0.35; }
+/* a running wand (auto-repeat Shoot): palette.js wand, striped so the hue is not the only cue */
+.bar.cast.wand > .fill { background: repeating-linear-gradient(90deg, #a9b4c8 0 6px, #6f7a8e 6px 9px); }
 .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 8px 0; }
 .slot { position: relative; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px;
         padding: 4px 6px; font-size: 11px; overflow: hidden; min-height: 34px; }

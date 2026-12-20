@@ -20,9 +20,9 @@ import torch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "python"))
-from duelgym import core, recorder, ruleset  # noqa: E402
+from duelgym import core, recorder  # noqa: E402
 from train_selfplay import Policy, env_action  # noqa: E402
-from trainkit.ckpt import arch_kw, ruleset_of, sim_timing  # noqa: E402
+from trainkit.ckpt import arch_kw, compile_rules_of, ruleset_of, sim_timing  # noqa: E402
 
 
 def play(pol, R, man, E, pairs, bots_for, duels, mode, dev, threads, seed, timing: dict):
@@ -96,7 +96,7 @@ def main():
     dev = torch.device(a.device)
     ck = torch.load(a.ckpt, map_location=dev, weights_only=False)
     cfg = ck["config"]
-    R, man, _ = ruleset.compile_ruleset(ruleset_of(cfg))
+    R, man, _ = compile_rules_of(cfg)
     E = core.enums()
     pol = Policy(cfg["obs_dim"], cfg["n_classes"], cfg["hidden"], cast_idx=cfg.get("cast_idx", -1),
                  **arch_kw(cfg)).to(dev)
@@ -166,7 +166,8 @@ def main():
                 seed = a.seed + 100 * r + 10 * i + j
                 name = f"it{ck.get('iter', 0):05d}_{keys[i]}-policy_vs_{keys[j]}-policy_s{seed}_{a.mode}.jsonl"
                 recorder.record_duel(R, man, (keys[i], keys[j]), ("none", "none"), seed=seed,
-                                     policy=policy_fn(np.array([i, j])), path=out / name, **tm)
+                                     policy=policy_fn(np.array([i, j])), path=out / name,
+                                     ruleset_name=ruleset_of(cfg), **tm)
         print(f"replays in {out}")
 
 
