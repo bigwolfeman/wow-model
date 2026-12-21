@@ -5,6 +5,7 @@ set -euo pipefail
 cd ~/projects/wow-model/src/sim
 PY=../../.venv/bin/python
 OUT=/mnt/bigdata/wow-model/experiments/async-wall-clock
+export WOW_RUNS_ROOT=${WOW_RUNS_ROOT:-/mnt/bigdata/wow-model/runs} WOW_WANDB_DIR=${WOW_WANDB_DIR:-/mnt/bigdata/wow-model/wandb}
 mkdir -p "$OUT"
 for seed in 1 2; do
   for mode in sync async; do

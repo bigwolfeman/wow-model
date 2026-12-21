@@ -18,8 +18,10 @@ wandb. The house rules require Hydra for every training script and the full conf
   - Groups: `sim` (`hz20` default, `upstream`), `engine` (`duel`, `arena`: every engine rule field plus `max_s`),
     `reward`, `rand`, `model` (`duel_mlp`, `arena_mlp`, `arena_lstm`), `ppo`, `league` (`recent`, `pfsp`),
     `rollout` (`sync`, `async`), `review`, `ckpt`, `wandb`, `paths`.
-  - Paths: `paths.runs_root` is `${oc.env:WOW_RUNS_ROOT,/mnt/bigdata/wow-model/runs}`. Hydra's own output is the run
-    dir (`hydra.run.dir: ${run_dir}`), so `.hydra/` sits next to the checkpoints on the HDD.
+  - Paths: `paths.runs_root` is `${oc.env:WOW_RUNS_ROOT,runs}` and `paths.wandb_dir` is
+    `${oc.env:WOW_WANDB_DIR,runs/wandb}`, relative to the launch folder `src/sim`, so a fresh clone runs anywhere. On the
+    training machine `src/sim/runs` is a symlink to the HDD. Hydra's own output is the run dir
+    (`hydra.run.dir: ${run_dir}`), so `.hydra/` sits next to the checkpoints.
 - **`src/sim/python/trainkit/`** holds what the three trainers share:
   - `config.py`: `compose()` for tests and tools, derived `Timing`, and the engine kwargs.
   - `tracking.py`: `Tracker` writes progress.csv and play.jsonl (trimmed on resume) and the same numbers to wandb.

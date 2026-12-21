@@ -30,7 +30,7 @@ cd src/sim && bash build.sh --test                                       # C cor
 ../../.venv/bin/python -m pytest tests/python -q
 # watch a released policy (download policy.pt from the release page first)
 ../../.venv/bin/python tools/render_replay.py --ckpt policy.pt --eval-set -o /tmp/wow-videos
-# train (Hydra config: configs/train/duel.yaml; set WOW_RUNS_ROOT for the run folder)
+# train (Hydra config: configs/train/duel.yaml; output in src/sim/runs/<run>, or $WOW_RUNS_ROOT/<run>)
 ../../.venv/bin/python python/train_selfplay.py run=my_duel sim.ruleset=vanilla1121
 ```
 
