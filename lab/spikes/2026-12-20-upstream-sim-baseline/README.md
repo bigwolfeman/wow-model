@@ -1,6 +1,6 @@
 # Spike: upstream sim baseline
 
-Date: 2026-12-20. Host: `wolfe@3070`. Sim: `src/sim/` = RL_WoW_Arena `68ef3fc`, **no code changes**.
+Date: 2026-12-20. Host: the training machine. Sim: `src/sim/` = RL_WoW_Arena `68ef3fc`, **no code changes**.
 
 This is a spike, not an experiment. It has no hypothesis. It records what the unmodified upstream does on our
 training box, so that every later port has a fixed reference. The decision it serves is
@@ -42,9 +42,9 @@ hardlinks to it and costs about 0.34 GB of new SSD bytes instead of about 5.4 GB
 rsync -a --exclude=.git ignored/clones/RL_WoW_Arena/ src/sim/
 rsync -a --delete --exclude=ignored/ --exclude=.git/ --exclude=Incomplete/ --exclude=.venv/ \
       --exclude=__pycache__/ --exclude=.pytest_cache/ --exclude=src/sim/build/ --exclude=src/sim/runs \
-      ./ wolfe@3070:~/projects/wow-model/
+      ./ "$TRAIN_HOST":~/projects/wow-model/   # TRAIN_HOST: ssh alias of the training machine
 
-# on wolfe@3070
+# on the training machine
 cd ~/projects/wow-model
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130

@@ -49,7 +49,7 @@ So we cannot train against the server. We also cannot trust a simulator that nob
 - The determinism fingerprint stays bit-identical for any thread count after the vanilla port.
 - Each `vanilla1121` rule entry has a CMaNGOS citation.
 - Tier A and Tier B agree on scripted duel outcomes within Tier B's own seed spread.
-- Throughput on `wolfe@3070` is measured and logged to wandb. It is a measurement, not a pass/fail line.
+- Throughput on the training machine is measured and logged to wandb. It is a measurement, not a pass/fail line.
 
 ## Risks
 

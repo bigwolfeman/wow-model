@@ -5,7 +5,7 @@ ability heads); a fraction of envs put a frozen snapshot from the opponent pool 
 fraction a scripted bot. Only learner-controlled slots contribute to the PPO loss.
 
   python python/train_selfplay.py run=smoke envs=256 total_steps=2e5 device=cpu amp=none wandb.mode=disabled
-  python python/train_selfplay.py run=duel_20hz rollout=async                    # a real run on the 3070 (20 Hz)
+  python python/train_selfplay.py run=duel_20hz                                  # a real run on the training machine (20 Hz)
   python python/train_selfplay.py run=duel_up sim=upstream                       # upstream's 10 Hz, bit for bit
 
 Every hyperparameter comes from the composed config; wandb gets all of it (trainkit/tracking.py). Outputs in

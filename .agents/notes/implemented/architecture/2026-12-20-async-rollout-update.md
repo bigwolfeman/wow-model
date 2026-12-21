@@ -5,7 +5,7 @@ Status: implemented
 ## Problem
 
 The upstream loop alternates: collect a rollout (CPU env threads, one small GPU forward pass per decision), then run
-the PPO update (GPU). Each phase leaves the other resource idle. On `wolfe@3070`, the duel at 8192 envs in bf16 took
+the PPO update (GPU). Each phase leaves the other resource idle. On the training machine, the duel at 8192 envs in bf16 took
 a median 2.45 s per iteration. The rollout took 1.08 s (env 0.58 s, forward 0.48 s), and the update took 1.38 s.
 The GPU was busy 78% of the time.
 
@@ -29,7 +29,7 @@ The GPU was busy 78% of the time.
   current stream (the weight copy) before it starts.
 - `rollout=sync` (the default) is the upstream loop, bit for bit.
 
-Measured on `wolfe@3070` (Ryzen 7 5800X, RTX 3070 8 GB), bf16, seed 1, 14 iterations. The table gives the median of
+Measured on the training machine (Ryzen 7 5800X, RTX 3070 8 GB), bf16, seed 1, 14 iterations. The table gives the median of
 iterations 3 to 13, from the `time/*` columns. The only other load was a background service at about 20% of one
 core.
 

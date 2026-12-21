@@ -42,7 +42,7 @@ def main() -> None:
     meas = json.loads(Path(a.measurements).read_text())
     gcc = subprocess.run(["gcc", "--version"], capture_output=True, text=True, check=True).stdout.splitlines()[0]
     env = {"python": platform.python_version(), "torch": torch.__version__, "cuda": torch.version.cuda,
-           "numpy": numpy.__version__, "gcc": gcc, "gpu": torch.cuda.get_device_name(0), "host": "wolfe@3070",
+           "numpy": numpy.__version__, "gcc": gcc, "gpu": torch.cuda.get_device_name(0), "host": "training machine (RTX 3070)",
            "upstream": "Sorrow321/RL_WoW_Arena@68ef3fc", "sim_code_modified": False}
     cfg = {"trainer": run_json["config"], "env": env, "baseline": meas}
     run = wandb.init(project=a.project, group="upstream-sim-baseline", job_type="baseline",

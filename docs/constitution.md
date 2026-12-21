@@ -62,7 +62,7 @@ Today PlayerBots PvP comes from hand-written rules (a relevance queue of trigger
 - **Deploy target:** Linux CMaNGOS Classic with cmangos/playerbots (the code SPP Classics V2 builds). Keep it portable to Windows (SPP) and to ARM. The policy runtime has no platform-specific code.
 - **Tick rate:** the policy decides at 20 Hz, one decision per 50 ms tick. The stock CMaNGOS world loop (`WORLD_SLEEP_CONST` 50) and `MIN_MAP_UPDATE_DELAY` (50) process every player's input at most 20 times a second, so 20 Hz needs no core patch. The deploy server sets `MapUpdateInterval` to 50 ms (the default is 100 ms). The Tier A tick matches the server. Tick and decision rate are config values, never constants.
 - **Model size:** hard cap 100M params. Start at 2 to 5M. Size is an experiment, not a guess.
-- **Training box:** `wolfe@3070`, a Ryzen 7 5800X (8 cores, 16 threads), 125 GB RAM, an RTX 3070 (8 GB).
+- **Training box:** a Ryzen 7 5800X (8 cores, 16 threads), 125 GB RAM, an RTX 3070 (8 GB).
   - The root SSD has about 35 GB free (93% full). Keep code, venv and builds there. Keep it small.
   - `/mnt/bigdata` is a spinning 14 TB disk with about 2.3 TB free. Large artifacts go there as large sequential writes only: bounded checkpoint counts, no per-iteration replay files, no small-file storms.
 - **Precision:** bf16 autocast for forward passes. Keep the optimizer state and the PPO math in fp32. An RL bot (Kiari) collapsed from low-precision learner math.

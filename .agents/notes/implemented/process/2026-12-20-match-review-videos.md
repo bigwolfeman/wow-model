@@ -87,11 +87,11 @@ buff against debuff, health, heals against damage and friend actions.
 - The 3D view's particle effects keep their school tints (green heal sparkles). Only its 2D overlays (nameplate
   bars, aura borders, stun ring, team and friend colours) use the palette.
 - The render box needs Playwright's headless shell (about 300 MB in `~/.cache/ms-playwright`). On Arch it also needs
-  `at-spi2-core`, `libxcomposite` and `libxdamage`, which are installed on `wolfe@3070`.
+  `at-spi2-core`, `libxcomposite` and `libxdamage`, which are installed on the training machine.
 
 ## Measured
 
-All numbers are from `wolfe@3070` on 2026-12-20, at 1280x720, 30 fps and 2x speed. The input was the 18 eval replays
+All numbers are from the training machine on 2026-12-20, at 1280x720, 30 fps and 2x speed. The input was the 18 eval replays
 of `base_duel_8192` iteration 1, which hold 589 s of matches.
 
 | Measure | Value |

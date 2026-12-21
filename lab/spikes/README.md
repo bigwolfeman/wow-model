@@ -10,4 +10,4 @@ A spike is not a campaign. Campaigns live in [../campaigns/](../campaigns/README
 
 Spikes:
 
-- [upstream sim baseline](2026-12-20-upstream-sim-baseline/README.md): the unmodified RL_WoW_Arena on `wolfe@3070` (tests, determinism, throughput).
+- [upstream sim baseline](2026-12-20-upstream-sim-baseline/README.md): the unmodified RL_WoW_Arena on the training machine (tests, determinism, throughput).

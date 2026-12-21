@@ -32,9 +32,9 @@ The repo layout follows [ai-project-template](https://github.com/bigwolfeman/ai-
 
 ## Credits and license
 
-- `src/sim/` is a fork of RL_WoW_Arena (RL_Duel). It is under the **PolyForm Noncommercial License 1.0.0**: see [src/sim/LICENSE.md](src/sim/LICENSE.md). Required Notice: Copyright 2026 The RL_Duel authors.
+- Everything outside `src/sim/` is under the **MIT License**: see [LICENSE](LICENSE).
+- `src/sim/` is a fork of RL_WoW_Arena (RL_Duel) and keeps its upstream license, the **PolyForm Noncommercial License 1.0.0**: see [src/sim/LICENSE.md](src/sim/LICENSE.md). Required Notice: Copyright 2026 The RL_Duel authors. The MIT License does not apply to `src/sim/`, and any use of `src/sim/` must be noncommercial.
 - Vanilla rules are re-implemented from [CMaNGOS Classic](https://github.com/cmangos/mangos-classic) and cite its source.
-- This project is noncommercial.
 
 ## Disclaimer
 

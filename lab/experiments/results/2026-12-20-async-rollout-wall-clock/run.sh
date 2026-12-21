@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Async rollout wall-clock learning: 2 seeds x {sync, async}, 30 min each, one at a time, vanilla duel at 20 Hz.
-# Runs on wolfe@3070 from ~/projects/wow-model/src/sim. Record: lab/experiments/refuted/2026-12-20-async-rollout-wall-clock.md
+# Runs on the training machine from ~/projects/wow-model/src/sim. Record: lab/experiments/refuted/2026-12-20-async-rollout-wall-clock.md
 set -euo pipefail
 cd ~/projects/wow-model/src/sim
 PY=../../.venv/bin/python

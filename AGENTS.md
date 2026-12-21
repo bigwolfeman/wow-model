@@ -27,6 +27,7 @@ Incomplete/          Operator leftovers — never committed
 
 ## Standing orders
 
+- **Machine names stay out of git.** The ssh alias of the training machine and its local paths live in `ignored/LOCAL.md`. Tracked files say "the training machine".
 - **Constitution is the long-term track.** Read [docs/constitution.md](docs/constitution.md) at least once in every context window. At project start, create it with the user from that template: save the agent's full vision, refined until the user agrees. Do not leave a TEMPLATE constitution in force, and do not keep the vision only in chat.
 - **One home per fact.** Put a rule in the tier that owns it; elsewhere, link. Do not restate.
 - **Non-trivial changes get an Agent Note in the same change.** Exempt only mechanical or local edits. Path: `.agents/notes/{lifecycle}/{class}/yyyy-mm-dd-topic.md`.

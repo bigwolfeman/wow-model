@@ -10,5 +10,5 @@ subtree, and with every fork or part of it that we ship. Do not delete or edit t
 
 Changes made after the import are recorded in Agent Notes under `.agents/notes/`. The decision to fork is in
 [the two-tier simulator note](../../.agents/notes/proposed/architecture/2026-12-20-two-tier-simulator.md).
-The unmodified baseline on `wolfe@3070` is in
+The unmodified baseline on the training machine is in
 [the upstream sim baseline spike](../../lab/spikes/2026-12-20-upstream-sim-baseline/README.md).

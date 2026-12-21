@@ -63,7 +63,7 @@ Protocol:
 ## Results
 
 Runs: wandb group `async-wall-clock`, `sync s1` = `4c9sus1k`, `sync s2` = `4hi079y5`, `async s1` = `uhr7g6cp`,
-`async s2` = `gxxkkj0f`. All four ran on `wolfe@3070` on 2026-12-20, one after another, from commit `f3f1227`
+`async s2` = `gxxkkj0f`. All four ran on the training machine on 2026-12-20, one after another, from commit `f3f1227`
 (vanilla ABI 17, the old warrior bot). Artifacts in [results/2026-12-20-async-rollout-wall-clock/](../results/2026-12-20-async-rollout-wall-clock/):
 `curves.json` (every eval and train row: minutes, decisions, win rate, KL, clip fraction) and `curves.png`.
 
