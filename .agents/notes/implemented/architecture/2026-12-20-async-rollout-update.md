@@ -67,9 +67,13 @@ equals the longer of the two phases. The 2v2 is rollout bound, and the duel at 2
 - Async needs a second set of rollout buffers. The duel at 8192 envs peaks at 7.7 GB of the 3070's 8 GB, so more
   envs or a longer rollout need fewer envs or sync mode.
 - The first epoch's clip fraction and approximate KL are higher under async (KL about 0.004 to 0.008 against 0.002
-  sync in these runs), as the lag predicts. Whether the lag changes learning per decision is untested. A paired
-  learning-curve run (sync against async, same seed, same decisions) is the experiment that answers it, and it should
-  run before async becomes the default.
+  sync in these runs), as the lag predicts.
+- **Async learns worse per wall-clock hour than sync under plain PPO,** so `rollout=sync` stays the default. On the
+  vanilla duel at 20 Hz, async ran 1.40x the decisions, but its eval win rate was below the sync seed band at 13 of
+  15 wall-clock points, and below it per decision too. Record:
+  [Async rollout wall-clock learning](../../../../lab/experiments/refuted/2026-12-20-async-rollout-wall-clock.md).
+  The proposed fix is decoupled-clip PPO (clip against the proximal policy, correct the lag with an importance
+  weight). It is not built.
 - The LSTM trainer's `train/replay_err` checks that the first minibatch replays the rollout's log-probs. It is near 0
   only in sync mode. Under async it measures the lag.
 - The last iteration of a run has no rollout to overlap, so it runs at the update's own length.
