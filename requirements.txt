@@ -1,0 +1,12 @@
+# Python packages for the trainers, tools and tests (src/sim/python, src/sim/tools, tests).
+# torch: install the build for your device first, e.g.
+#   uv pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130   (training, CUDA 13)
+#   uv pip install torch --index-url https://download.pytorch.org/whl/cpu              (CPU: play and render only)
+torch>=2.14
+numpy==2.5.5
+hydra-core==1.3.8
+omegaconf==2.3.1
+wandb==0.32.0
+playwright==1.66.1   # review videos: then run `playwright install chromium`; also needs ffmpeg on PATH
+matplotlib==3.11.2   # experiment plots
+pytest==9.2.0

@@ -2,7 +2,7 @@
 
 A learned PvP policy for server-side bots on a vanilla 1.12.1 private server (CMaNGOS Classic + cmangos/playerbots). The first classes are the Shadow Priest and the Arms Warrior. The policy controls combat and footwork at 20 Hz under human limits (reaction delay, 60 ms latency, only what a player can see). PlayerBots keeps buffs, pathing and battleground plans.
 
-**Status:** early work in progress. The training simulator runs. The vanilla rules port is under way. No trained vanilla policy exists yet.
+**Status:** early work in progress. The training simulator runs on the vanilla 1.12.1 rules. The first trained duel policy is released as [v0.1.0](https://github.com/bigwolfeman/wow-model/releases/tag/v0.1.0), with known flaws listed in its notes.
 
 ## How it works
 
@@ -17,6 +17,22 @@ Tier A sim (src/sim, C++)  →  PPO self-play + league (Hydra, wandb)  →  poli
 - The simulator and how to build it: [src/sim/README.md](src/sim/README.md), [src/sim/AGENTS.md](src/sim/AGENTS.md)
 - The vanilla rules spec, with CMaNGOS citations: [src/sim/docs/research/vanilla1121-shadow-arms-spec.md](src/sim/docs/research/vanilla1121-shadow-arms-spec.md)
 - The upstream baseline measurements: [lab/spikes/2026-12-20-upstream-sim-baseline/](lab/spikes/2026-12-20-upstream-sim-baseline/README.md)
+
+## Quickstart (Linux)
+
+```bash
+git clone https://github.com/bigwolfeman/wow-model && cd wow-model
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python torch --index-url https://download.pytorch.org/whl/cpu   # or a CUDA build
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/playwright install chromium                                    # videos only; also needs ffmpeg
+cd src/sim && bash build.sh --test                                       # C core + C tests
+../../.venv/bin/python -m pytest tests/python -q
+# watch a released policy (download policy.pt from the release page first)
+../../.venv/bin/python tools/render_replay.py --ckpt policy.pt --eval-set -o /tmp/wow-videos
+# train (Hydra config: configs/train/duel.yaml; set WOW_RUNS_ROOT for the run folder)
+../../.venv/bin/python python/train_selfplay.py run=my_duel sim.ruleset=vanilla1121
+```
 
 ## Layout
 
